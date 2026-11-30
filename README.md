@@ -17,6 +17,7 @@ Windows + Android，同一套 Flutter 代码。
 - 首页、四种排序视图、选番页、设置、导出页全部使用 prism 组件。
 - 登录默认「邮箱 + 密码」，自动处理图形验证码；**不保存密码，只保存 cookie**。个人令牌作为兜底。
 - 网络层：收藏 10 分钟缓存、五种状态并发、TLS 失败自动换连接重试、B 站/搜索缓存。
+- 应用内更新：设置里检查更新，启动时 24h 内自动检查一次；Android 下载校验后直接安装，Windows 下载 zip 并定位。
 - 首页未登录也能用；登录只用于更方便地导入自己的（含私密）Bangumi 收藏。
 - 数据层、SQLite、撤销重做、PNG/JSON 导出保持原样。
 - `flutter analyze`：无 error/warning（仅 window_manager legacy 与少量 lint info）。

@@ -13,6 +13,7 @@ import '../../state/app_state.dart';
 import '../dialogs.dart';
 import '../glyphs.dart';
 import '../theme.dart';
+import '../widgets/update_dialog.dart';
 
 /// 设置与登录：邮箱密码优先，个人令牌兜底；另有用户名导入、主题、关于。
 class SettingsPage extends StatelessWidget {
@@ -141,6 +142,26 @@ class _SettingsTabState extends State<SettingsTab> {
     final app = context.read<AppState>();
     await app.setUsername(_username.text.trim());
     if (mounted) setState(() => _error = null);
+  }
+
+  Future<void> _checkUpdate() async {
+    final app = context.read<AppState>();
+    try {
+      final info = await app.checkForUpdate(force: true);
+      if (!mounted) return;
+      if (info == null || !info.hasUpdate) {
+        await showMessage(
+          context,
+          title: '已是最新版本',
+          message: '当前版本 ${app.appVersion}',
+        );
+        return;
+      }
+      await showUpdateDialog(context, state: app, info: info);
+    } catch (error) {
+      if (!mounted) return;
+      await showMessage(context, title: '检查更新失败', message: '$error');
+    }
   }
 
   Future<void> _logout() async {
@@ -505,7 +526,7 @@ class _SettingsTabState extends State<SettingsTab> {
                         ),
                       ),
                       Text(
-                        '版本 $kAppVersion',
+                        '版本 ${app.appVersion}',
                         style: AppTextStyle.caption2
                             .of(context)
                             .copyWith(color: scheme.onSurfaceVariant),
@@ -523,6 +544,18 @@ class _SettingsTabState extends State<SettingsTab> {
                     .of(context)
                     .copyWith(color: scheme.onSurfaceVariant),
               ),
+            ),
+            DecorationListItem(
+              leading: const GlyphIcon(AppGlyphs.refresh),
+              title: const Text('检查更新'),
+              subtitle: Text(
+                app.checkingUpdate
+                    ? '正在检查…'
+                    : app.availableUpdate != null
+                    ? '发现 ${app.availableUpdate!.latest}'
+                    : '当前版本 ${app.appVersion}',
+              ),
+              onPressed: app.checkingUpdate ? null : _checkUpdate,
             ),
             DecorationListItem(
               leading: const GlyphIcon(AppGlyphs.link),

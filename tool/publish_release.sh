@@ -48,10 +48,19 @@ echo "==> 打包 Windows 目录"
 powershell -NoProfile -Command \
   "Compress-Archive -Path '$WIN_DIR_ABS/*' -DestinationPath '$WIN_ZIP_ABS' -Force"
 
+echo "==> 生成 SHA-256 校验文件"
+CHECKSUMS="build/sha256sums.txt"
+WIN_HASH="$(sha256sum "$WIN_ZIP" | awk '{print $1}')"
+APK_HASH="$(sha256sum "$APK" | awk '{print $1}')"
+printf '%s  %s
+%s  %s
+'   "$WIN_HASH" "$(basename "$WIN_ZIP")"   "$APK_HASH" "$(basename "$APK")" > "$CHECKSUMS"
+
 RELEASE_ARGS=(
   "$TAG"
   "$WIN_ZIP"
   "$APK"
+  "$CHECKSUMS"
   --title "Rankumi · 番谱 $TAG"
 )
 
@@ -63,7 +72,7 @@ fi
 
 if gh release view "$TAG" >/dev/null 2>&1; then
   echo "==> Release $TAG 已存在，覆盖上传资产"
-  gh release upload "$TAG" "$WIN_ZIP" "$APK" --clobber
+  gh release upload "$TAG" "$WIN_ZIP" "$APK" "$CHECKSUMS" --clobber
 else
   echo "==> 创建 Release $TAG"
   gh release create "${RELEASE_ARGS[@]}"

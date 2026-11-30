@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
+import '../core/constants.dart';
 import '../core/errors.dart';
 import '../data/app_database.dart';
 import '../data/models/board.dart';
@@ -13,6 +15,7 @@ import '../data/sources/bangumi_api.dart';
 import '../data/sources/bangumi_auth.dart';
 import '../data/sources/bangumi_web_session.dart';
 import '../data/sources/bilibili_api.dart';
+import '../data/update_service.dart';
 import '../data/sources/secure_store.dart';
 
 /// 全局状态：数据库、仓库、API、登录态、榜单列表。
@@ -26,7 +29,8 @@ class AppState extends ChangeNotifier {
     required this.bilibili,
     required this.auth,
     required this.webSession,
-  });
+    UpdateService? updateService,
+  }) : updateService = updateService ?? UpdateService();
 
   final AppDatabase db;
   final BoardRepository boardsRepo;
@@ -36,12 +40,19 @@ class AppState extends ChangeNotifier {
   final BilibiliApi bilibili;
   final BangumiAuth auth;
   final BangumiWebSession webSession;
+  final UpdateService updateService;
 
   List<Board> boards = [];
   String? username;
   String themeMode = 'system';
   String themeStyle = 'vivid';
   int themeSeed = 0xFFFF7A59;
+  String appVersion = kAppVersion;
+  DateTime? lastUpdateCheck;
+  String? dismissedUpdateVersion;
+  UpdateInfo? availableUpdate;
+  bool checkingUpdate = false;
+  String? updateError;
   bool initialized = false;
   bool refreshingSession = false;
 
@@ -76,6 +87,21 @@ class AppState extends ChangeNotifier {
         int.tryParse(await settings.get(SettingsRepository.themeSeed) ?? '') ??
         0xFFFF7A59;
     username = await settings.get(SettingsRepository.lastUsername);
+    lastUpdateCheck = DateTime.fromMillisecondsSinceEpoch(
+      int.tryParse(
+            await settings.get(SettingsRepository.updateCheckedAt) ?? '',
+          ) ??
+          0,
+    );
+    if (lastUpdateCheck!.millisecondsSinceEpoch == 0) lastUpdateCheck = null;
+    dismissedUpdateVersion = await settings.get(
+      SettingsRepository.dismissedUpdateVersion,
+    );
+    try {
+      appVersion = (await PackageInfo.fromPlatform()).version;
+    } catch (_) {
+      appVersion = kAppVersion;
+    }
 
     final savedWeb = await secure.readWebSession();
     if (savedWeb != null) {
@@ -322,6 +348,44 @@ class AppState extends ChangeNotifier {
       await secure.saveUsername(me.username);
     }
     notifyListeners();
+  }
+
+  bool get shouldAutoCheckUpdate {
+    final last = lastUpdateCheck;
+    return last == null ||
+        DateTime.now().difference(last) >= const Duration(hours: 24);
+  }
+
+  bool isUpdateDismissed(String version) => dismissedUpdateVersion == version;
+
+  Future<void> dismissUpdate(String version) async {
+    dismissedUpdateVersion = version;
+    await settings.set(SettingsRepository.dismissedUpdateVersion, version);
+    notifyListeners();
+  }
+
+  /// 检查 GitHub 最新 Release；非 force 时 24h 内只查一次。
+  Future<UpdateInfo?> checkForUpdate({bool force = false}) async {
+    if (!force && !shouldAutoCheckUpdate) return null;
+    checkingUpdate = true;
+    updateError = null;
+    notifyListeners();
+    try {
+      final info = await updateService.check();
+      lastUpdateCheck = DateTime.now();
+      await settings.set(
+        SettingsRepository.updateCheckedAt,
+        '${lastUpdateCheck!.millisecondsSinceEpoch}',
+      );
+      availableUpdate = info.hasUpdate ? info : null;
+      return info;
+    } catch (error) {
+      updateError = error.toString();
+      rethrow;
+    } finally {
+      checkingUpdate = false;
+      notifyListeners();
+    }
   }
 
   Future<void> logout() async {

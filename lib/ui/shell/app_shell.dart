@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../glyphs.dart';
+import '../widgets/update_dialog.dart';
+import '../../state/app_state.dart';
 import '../pages/home_page.dart';
 import '../pages/settings_page.dart';
 import '../pages/explore_tab.dart';
@@ -17,6 +22,27 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Timer(const Duration(seconds: 2), _autoCheckUpdate);
+    });
+  }
+
+  Future<void> _autoCheckUpdate() async {
+    if (!mounted) return;
+    final state = context.read<AppState>();
+    try {
+      final info = await state.checkForUpdate();
+      if (!mounted || info == null || !info.hasUpdate) return;
+      if (state.isUpdateDismissed(info.latest)) return;
+      await showUpdateDialog(context, state: state, info: info);
+    } catch (_) {
+      // 启动时静默失败；设置页可手动重试。
+    }
+  }
 
   void _openSettings() => setState(() => _index = 2);
 

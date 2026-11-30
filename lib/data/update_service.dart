@@ -1,0 +1,349 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:http/http.dart' as http;
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../core/system_proxy.dart';
+
+class UpdateInfo {
+  const UpdateInfo({
+    required this.current,
+    required this.latest,
+    required this.hasUpdate,
+    required this.releaseUrl,
+    required this.notes,
+    this.apkUrl,
+    this.apkSize = 0,
+    this.windowsZipUrl,
+    this.windowsZipSize = 0,
+    this.checksumsUrl,
+  });
+
+  final String current;
+  final String latest;
+  final bool hasUpdate;
+  final String releaseUrl;
+  final String notes;
+  final String? apkUrl;
+  final int apkSize;
+  final String? windowsZipUrl;
+  final int windowsZipSize;
+  final String? checksumsUrl;
+
+  bool get hasApk => apkUrl != null && apkUrl!.isNotEmpty;
+  bool get hasWindowsZip => windowsZipUrl != null && windowsZipUrl!.isNotEmpty;
+}
+
+class UpdateService {
+  static const String repo = 'StarryCognet/rankumi';
+  static const String _userAgent = 'Rankumi';
+
+  Future<UpdateInfo> check() async {
+    final client = SystemProxy.createClient();
+    try {
+      final response = await client
+          .get(
+            Uri.parse('https://api.github.com/repos/$repo/releases/latest'),
+            headers: const {
+              'Accept': 'application/vnd.github+json',
+              'User-Agent': _userAgent,
+            },
+          )
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('GitHub HTTP ${response.statusCode}');
+      }
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (data is! Map) throw Exception('Invalid release payload');
+      final package = await PackageInfo.fromPlatform();
+      return parseRelease(
+        data.cast<String, Object?>(),
+        current: package.version,
+      );
+    } finally {
+      client.close();
+    }
+  }
+
+  /// 供测试使用的纯解析函数。
+  static UpdateInfo parseRelease(
+    Map<String, Object?> data, {
+    required String current,
+  }) {
+    final tag = (data['tag_name'] ?? '').toString();
+    final url = (data['html_url'] ?? '').toString();
+    final rawNotes = (data['body'] ?? '').toString();
+
+    String? apkUrl;
+    var apkSize = 0;
+    String? zipUrl;
+    var zipSize = 0;
+    String? checksumsUrl;
+    final assets = data['assets'];
+    if (assets is List) {
+      for (final asset in assets) {
+        if (asset is! Map) continue;
+        final name = (asset['name'] ?? '').toString().toLowerCase();
+        final downloadUrl = (asset['browser_download_url'] ?? '').toString();
+        final size = (asset['size'] as num?)?.toInt() ?? 0;
+        if (downloadUrl.isEmpty) continue;
+        if (apkUrl == null && name.endsWith('.apk')) {
+          apkUrl = downloadUrl;
+          apkSize = size;
+        } else if (name.contains('sha256sums') && name.endsWith('.txt')) {
+          checksumsUrl ??= downloadUrl;
+        } else if (name.contains('windows') && name.endsWith('.zip')) {
+          zipUrl ??= downloadUrl;
+          if (zipUrl == downloadUrl) zipSize = size;
+        }
+      }
+    }
+
+    return UpdateInfo(
+      current: current,
+      latest: tag,
+      hasUpdate: isNewer(tag, current),
+      releaseUrl: url,
+      notes: cleanNotes(rawNotes),
+      apkUrl: apkUrl,
+      apkSize: apkSize,
+      windowsZipUrl: zipUrl,
+      windowsZipSize: zipSize,
+      checksumsUrl: checksumsUrl,
+    );
+  }
+
+  Future<File> downloadApk(
+    UpdateInfo info, {
+    void Function(int received, int total)? onProgress,
+  }) async {
+    final url = info.apkUrl;
+    if (url == null || url.isEmpty) {
+      throw Exception('Release 里没有 APK');
+    }
+    return _downloadVerified(
+      url: url,
+      fileName: 'Rankumi-${_safeVersion(info.latest)}.apk',
+      checksumName: _assetName(url),
+      expectedSize: info.apkSize,
+      checksumsUrl: info.checksumsUrl,
+      magic: const [0x50, 0x4B],
+      onProgress: onProgress,
+    );
+  }
+
+  Future<File> downloadWindowsZip(
+    UpdateInfo info, {
+    void Function(int received, int total)? onProgress,
+  }) async {
+    final url = info.windowsZipUrl;
+    if (url == null || url.isEmpty) {
+      throw Exception('Release 里没有 Windows 压缩包');
+    }
+    final downloads = await getDownloadsDirectory();
+    final dir = downloads ?? await getTemporaryDirectory();
+    return _downloadVerified(
+      url: url,
+      fileName: 'Rankumi-${_safeVersion(info.latest)}-windows-x64.zip',
+      checksumName: _assetName(url),
+      expectedSize: info.windowsZipSize,
+      checksumsUrl: info.checksumsUrl,
+      magic: const [0x50, 0x4B],
+      onProgress: onProgress,
+      directory: dir,
+    );
+  }
+
+  /// Windows 下载完 zip 后，在资源管理器里定位到文件，方便手动替换。
+  static Future<void> revealInExplorer(File file) async {
+    if (!Platform.isWindows) return;
+    await Process.start('explorer.exe', [
+      '/select,',
+      file.path,
+    ], mode: ProcessStartMode.detached);
+  }
+
+  Future<File> _downloadVerified({
+    required String url,
+    required String fileName,
+    required String checksumName,
+    required int expectedSize,
+    required String? checksumsUrl,
+    required List<int> magic,
+    void Function(int received, int total)? onProgress,
+    Directory? directory,
+  }) async {
+    String? expectedHash;
+    if (checksumsUrl != null && checksumsUrl.isNotEmpty) {
+      final checksums = await _fetchText(checksumsUrl);
+      expectedHash = _expectedHash(checksums, checksumName);
+      if (expectedHash == null) {
+        throw Exception('校验文件里没有 $checksumName');
+      }
+    }
+
+    final dir = directory ?? await getTemporaryDirectory();
+    final file = File('${dir.path}/$fileName');
+    if (await file.exists()) await file.delete();
+
+    final client = SystemProxy.createClient();
+    try {
+      final request = http.Request('GET', Uri.parse(url))
+        ..headers['User-Agent'] = _userAgent;
+      final response = await client
+          .send(request)
+          .timeout(const Duration(seconds: 30));
+      if (response.statusCode != 200) {
+        throw Exception('下载失败 HTTP ${response.statusCode}');
+      }
+      final total = response.contentLength ?? expectedSize;
+      final sink = file.openWrite();
+      final digestSink = _DigestSink();
+      final digestInput = sha256.startChunkedConversion(digestSink);
+      var received = 0;
+      var lastPercent = -1;
+      try {
+        await for (final chunk in response.stream.timeout(
+          const Duration(seconds: 60),
+        )) {
+          sink.add(chunk);
+          digestInput.add(chunk);
+          received += chunk.length;
+          if (total > 0) {
+            final percent = (received * 100 / total).clamp(0, 100).toInt();
+            if (percent != lastPercent) {
+              lastPercent = percent;
+              onProgress?.call(received, total);
+            }
+          } else {
+            onProgress?.call(received, 0);
+          }
+        }
+        await sink.flush();
+      } finally {
+        await sink.close();
+        digestInput.close();
+      }
+      if (received < 1024) {
+        throw Exception('下载文件不完整');
+      }
+      if (expectedSize > 0 && received != expectedSize) {
+        throw Exception('下载大小与 release 资产不一致');
+      }
+      final actualHash = digestSink.value?.toString();
+      if (expectedHash != null && actualHash != expectedHash) {
+        throw Exception('SHA-256 校验失败');
+      }
+      final raf = await file.open();
+      try {
+        final header = await raf.read(magic.length);
+        if (header.length < magic.length ||
+            !List.generate(
+              magic.length,
+              (index) => header[index] == magic[index],
+            ).every((matches) => matches)) {
+          throw Exception('下载文件格式不正确');
+        }
+      } finally {
+        await raf.close();
+      }
+      return file;
+    } catch (_) {
+      try {
+        if (await file.exists()) await file.delete();
+      } catch (_) {
+        // ignore
+      }
+      rethrow;
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<String> _fetchText(String url) async {
+    final client = SystemProxy.createClient();
+    try {
+      final response = await client
+          .get(Uri.parse(url), headers: const {'User-Agent': _userAgent})
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) {
+        throw Exception('校验文件下载 HTTP ${response.statusCode}');
+      }
+      return utf8.decode(response.bodyBytes, allowMalformed: true);
+    } finally {
+      client.close();
+    }
+  }
+
+  static String _assetName(String url) {
+    final segments = Uri.parse(url).pathSegments;
+    return segments.isEmpty
+        ? url.split('/').last
+        : Uri.decodeComponent(segments.last);
+  }
+
+  static String? _expectedHash(String checksums, String fileName) {
+    for (final line in checksums.split('\n')) {
+      final parts = line.trim().split(RegExp(r'\s+'));
+      if (parts.length < 2) continue;
+      final name = parts.last.replaceFirst('*', '');
+      if (name == fileName &&
+          RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(parts.first)) {
+        return parts.first.toLowerCase();
+      }
+    }
+    return null;
+  }
+
+  static String _safeVersion(String version) =>
+      version.replaceAll(RegExp(r'[^0-9A-Za-z._-]'), '_');
+
+  static String cleanNotes(String raw) {
+    return raw
+        .replaceAll(RegExp(r'!\[[^\]]*\]\([^)]*\)'), '')
+        .replaceAllMapped(
+          RegExp(r'\[([^\]]+)\]\([^)]*\)'),
+          (match) => match.group(1) ?? '',
+        )
+        .replaceAll(RegExp(r'^#{1,6}\s*', multiLine: true), '')
+        .replaceAll(RegExp(r'^\s*[-*]\s+', multiLine: true), '• ')
+        .replaceAll('**', '')
+        .replaceAll('`', '')
+        .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+        .trim();
+  }
+
+  static bool isNewer(String latest, String current) {
+    final a = _parts(latest);
+    final b = _parts(current);
+    for (var i = 0; i < 3; i++) {
+      final left = i < a.length ? a[i] : 0;
+      final right = i < b.length ? b[i] : 0;
+      if (left != right) return left > right;
+    }
+    return false;
+  }
+
+  static List<int> _parts(String version) {
+    return RegExp(r'\d+')
+        .allMatches(version)
+        .take(3)
+        .map((match) => int.tryParse(match.group(0) ?? '') ?? 0)
+        .toList();
+  }
+}
+
+class _DigestSink implements Sink<Digest> {
+  Digest? value;
+
+  @override
+  void add(Digest data) {
+    value = data;
+  }
+
+  @override
+  void close() {}
+}
