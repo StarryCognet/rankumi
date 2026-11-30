@@ -4,11 +4,13 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'constants.dart';
+import 'system_proxy.dart';
 import 'errors.dart';
 
 /// 轻量 JSON HTTP 客户端：统一 UA、超时和有限重试。
 class JsonHttp {
-  JsonHttp({http.Client? client}) : _client = client ?? http.Client();
+  JsonHttp({http.Client? client})
+    : _client = client ?? SystemProxy.createClient();
 
   final http.Client _client;
 

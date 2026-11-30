@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'core/constants.dart';
@@ -13,23 +13,23 @@ class RankumiApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
-    return MaterialApp(
+    return PrismApp(
       title: kAppFullName,
       debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(Brightness.light),
-      darkTheme: buildAppTheme(Brightness.dark),
+      theme: buildPrismTheme(Brightness.light),
+      darkTheme: buildPrismTheme(Brightness.dark),
       themeMode: switch (app.themeMode) {
         'light' => ThemeMode.light,
         'dark' => ThemeMode.dark,
         _ => ThemeMode.system,
       },
       locale: const Locale('zh', 'CN'),
-      supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
+      supportedLocales: const [Locale('zh', 'CN')],
+      localizationsDelegates: const [RankumiLocalizations.delegate],
+      builder: (context, child) {
+        final size = MediaQuery.sizeOf(context);
+        return ViewScope(size: size, isMobile: size.width < 700, child: child!);
+      },
       home: const HomePage(),
     );
   }

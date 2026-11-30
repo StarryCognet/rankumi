@@ -1,9 +1,9 @@
 # Rankumi · 番谱 — 交接说明
 
-> 更新时间：2026-11-30（第二轮）
+> 更新时间：2026-11-30（第三轮）
 > 路径：`E:\DSHub\Rankumi`
 > 仓库：`https://github.com/StarryCognet/rankumi`（私有，`main` 分支）
-> 当前状态：**本地版功能闭环**。骨架、数据层、状态层、首页、四种模式、选番页、设置/登录、PNG/JSON 导出全部实现；登录默认走**个人令牌**（无需注册 OAuth 应用）；`flutter analyze` 无 error/warning，只剩 5 条 window_manager legacy 弃用提示；`flutter test` 16/16；Windows debug 构建成功并启动通过；Android debug APK 构建成功（`build/app/outputs/flutter-apk/app-debug.apk`）。
+> 当前状态：**本地版功能闭环，UI 已整体换成 prism_ui（iOS 风格）**。登录默认「Bangumi 邮箱 + 密码」，自动处理图形验证码，**不保存密码、只保存 cookie**；个人令牌作为兜底。首页未登录也能用，登录只用于更方便地导入自己的（含私密）收藏。`flutter analyze` 无 error/warning；`flutter test` 18/18；Windows debug 构建成功；Android debug APK 构建成功（`build/app/outputs/flutter-apk/app-debug.apk`）。
 
 ## 1. 产品与命名
 
@@ -16,6 +16,8 @@
 ## 2. 已确定的决策
 
 - 平台：Windows + Android，Flutter 单代码库；iOS 后续（需 macOS）。
+- UI：整体使用 [`prism_ui`](https://github.com/chen08209/prism_ui)（iOS 风格、Material-free）。该库是 **GPL-3.0**，已 vendor 到 `third_party/prism_ui` 并只补了一个 Flutter 3.47 的 import 兼容补丁；对外分发需遵守 GPL-3.0。
+- 登录：**邮箱 + 密码**（BGm.tv 网页登录，自动处理图形验证码），只保存 cookie，不保存密码；个人令牌作为兜底。**首页未登录可用**，登录只影响收藏导入。
 - 顺序：本地版优先，B 站 Toy 二期。
 - Toy：用户已有发布入口/文档；Toy 版登录可选。
 - 四种模式全做：分级 S/A/B、数字 1→N、评分分组 1–10、两两对决。
@@ -54,50 +56,58 @@ flutter build apk --debug
      `flutter clean` 或重跑 `pub get` 后需要再执行一次。开启开发者模式后不再需要。
   3. **C 盘空间**：本机系统盘长期接近满，Flutter 的临时编译文件（`flutter_tools.*`）会写到 `TEMP`；务必把 `TMP/TEMP` 指到 E 盘，并在构建前清理旧 `%LOCALAPPDATA%\Temp\flutter_tools.*`。Gradle 堆也已从 8G 下调到 4G（见 `android/gradle.properties`），避免页文件把 C 盘撑满。
   4. **Gradle 网络**：`dl.google.com` 的 TLS 握手在本机被直接掐断（`Remote host terminated the handshake`，走代理也一样）。`E:/gradle-home/init.gradle` 已把 `google()` / `mavenCentral()` / `gradlePluginPortal()` 的 **仓库 URL 原地改写**成阿里云镜像；只“追加镜像”不够，Gradle 仍会先试 Google 并直接终止解析。
+  5. **Bangumi 网络**：`bgm.tv`、`api.bgm.tv`、`lain.bgm.tv` 在本机**直连失败，必须走代理**（系统代理为 `127.0.0.1:7890`）。`dart:io HttpClient` 默认不读系统代理，所以新增了 `core/system_proxy.dart`：先读 `HTTPS_PROXY/HTTP_PROXY`，Windows GUI 启动时读注册表 `Internet Settings\ProxyServer`；`JsonHttp`、`BangumiAuth`、`BangumiWebSession`、封面缓存 `rankumiCacheManager` 都使用它。
+  6. **prism_ui 兼容**：0.1.3 的 `ScrollCacheExtent` 在 Flutter 3.47 只由 `rendering.dart` 导出，而包只 import 了 `widgets.dart`。已 vendor 并在 `third_party/prism_ui` 里补 import；通过 `dependency_overrides` 指向本地。`flutter pub get` 后如插件链接被清掉，重跑 `python tool/windows_plugin_junctions.py`。
 
 ## 4. 已实现的文件
 
 ```
 lib/
-  main.dart                 # 桌面 FFI SQLite + window_manager(legacy) + 启动
-  app.dart                  # MaterialApp、主题、中文本地化
+  main.dart                 # 代理初始化 + 桌面 FFI SQLite + window_manager(legacy) + 启动错误页
+  app.dart                  # PrismApp、prism 主题、中文 UiLocalizations、ViewScope
   core/
-    constants.dart          # 名称/UA/API 地址/收藏状态
+    constants.dart          # 名称/UA/API 地址/收藏状态/中文回退字体
     platform.dart           # isDesktop/isAndroid
     errors.dart             # ApiException/AuthException
-    http_json.dart          # 统一 UA、超时、502/429 重试
+    http_json.dart          # 统一 UA、超时、502/429 重试、系统代理
+    system_proxy.dart       # 环境变量 + Windows 注册表代理解析
   data/
     app_database.dart       # SQLite：boards(data JSON) + settings；openAt 供测试
+    cover_cache.dart        # 带代理的封面 CacheManager
     models/anime_ref.dart   # 统一条目 + dedupeKeys（跨源去重）
     models/tier.dart        # 档位 + S/A/B/C/D + 夯/顶级/人上人/一般/拉 预置
     models/board.dart       # Board/BoardItem/BoardStyle/DuelState + demo()
     repositories/board_repository.dart
     repositories/settings_repository.dart
-    sources/secure_store.dart      # Client Secret / token（Keychain/凭据管理器）
+    sources/secure_store.dart      # Client Secret / token / 网页 cookie
     sources/bangumi_api.dart       # 搜索、条目、/v0/me、用户收藏（分页）
-    sources/bangumi_auth.dart      # OAuth 授权码、桌面回环 53682、刷新、parseCode
+    sources/bangumi_auth.dart      # OAuth 授权码、桌面回环 53682、刷新（兜底）
+    sources/bangumi_web_session.dart # 邮箱密码登录、图形验证码、收藏页解析
     sources/bilibili_api.dart      # 番剧索引 + 详情，30 分钟内存缓存
     sources/title_match.dart       # 标题归一化 + 跨源匹配
   state/
-    app_state.dart          # 全局：DB/仓库/API/登录态/榜单列表/主题/桌面登录
+    app_state.dart          # 全局：DB/仓库/API/登录态/榜单列表/主题
     board_controller.dart   # 撤销重做、增删改、拖拽、评分移动、对决、自动保存
   ui/
-    theme.dart              # 墨色 + 珊瑚橙 + 暖金，亮/暗
-    pages/home_page.dart    # 首页、榜单卡片、新建/导入
+    theme.dart              # prism 主题（品牌珊瑚橙）、UiLocalizations 中文
+    glyphs.dart             # prism 线性图标补充（add/settings/star/trash/...）
+    dialogs.dart            # 文本/确认/颜色/验证码对话框
+    pages/home_page.dart    # 首页、榜单列表、新建/导入（未登录可用）
     pages/editor_page.dart  # 编辑器外壳（四种模式 + 导出入口）
-    pages/library_page.dart # 选番：Bangumi 收藏 / B 站索引 / Bangumi 搜索
-    pages/settings_page.dart# OAuth 配置、桌面/粘贴登录、用户名、主题、关于
+    pages/library_page.dart # 选番：网页收藏 / B 站索引 / Bangumi 搜索
+    pages/settings_page.dart# 邮箱密码登录 + 验证码、个人令牌、用户名、主题、关于
     widgets/poster_card.dart
-    widgets/mode_switcher.dart
     widgets/item_sheet.dart # 条目详情：改分/移除/打开来源
     modes/tier_view.dart    # 分级视图
-    modes/rank_view.dart    # 数字 1→N，ReorderableListView
+    modes/rank_view.dart    # 数字 1→N，PrismReorderableListView
     modes/score_view.dart   # 评分 10→1 分组，拖拽改分
     modes/duel_view.dart    # 两两对决：未开始/进行中/完成
     export/board_layout.dart    # 版式引擎：四种模式、分页、页码/水印矩形
     export/export_renderer.dart # Canvas + TextPainter 自绘，封面裁剪/占位图
     export/export_service.dart  # 拉封面、PNG、桌面另存为、相册、分享、JSON 读写
-    export/export_page.dart     # 样式选项 + 实时预览 + 导入导出
+    export/export_page.dart     # prism 样式选项 + 实时预览 + 导入导出
+third_party/
+  prism_ui/                 # vendor 的 prism_ui 0.1.3（GPL-3.0）+ PATCHES.md
 tool/
   windows_plugin_junctions.py   # 未开开发者模式时的 junction 补丁
 test/
@@ -107,19 +117,21 @@ test/
   duel_logic_test.dart
   json_roundtrip_test.dart
   export_layout_test.dart
+  collection_parser_test.dart
 ```
 
 ## 5. 本轮完成的内容
 
-1. `BoardController.moveItemToRate(key, rate, index)`：改分并按 effectiveRate 分组插入，**不改 tierId**；新增 `reorderRankItem`（适配 Flutter 新版 `onReorderItem` 已调整的 newIndex），`updateStyle(..., record: false)` 供导出页减少撤销栈噪音。
-2. `rank_view.dart` / `score_view.dart` / `duel_view.dart` 三个模式视图。
-3. `library_page.dart`：三个入口 + 多选/全选 + 去重（b）标记 + 502/401 可操作提示。
-4. `settings_page.dart` + `AppState.loginWithToken/loginDesktop`：**个人令牌登录**（打开 `next.bgm.tv/demo/access-token` → 创建令牌 → 粘贴/读剪贴板 → 自动验证并保存），OAuth 收进「高级：自建 OAuth 应用」；另有用户名导入、退出登录、主题、关于。
-5. 导出三件套 + `export_page.dart`：1080/1440 宽、2–6 列、亮暗、评分/名次/水印开关；实时预览；PNG 超过约 12000px 自动分页；桌面另存为、Android 存相册/分享；JSON 导入导出。
-6. Android 清单：`INTERNET`、`WRITE_EXTERNAL_STORAGE (maxSdk 29)`、`requestLegacyExternalStorage`；应用名改成「番谱」。
-7. 测试：tier / rank / duel / JSON 往返 / 导出排版，共 16 个用例，全部通过。
-8. **首页空白修复**：`_BoardCard` 的 Column 里用了 `Spacer()`，但卡片在 `Wrap` 的 `SizedBox(width: …)` 中高度无界，`RenderFlex` 布局直接失败。改成固定 `SizedBox(height: 14)` 后首页正常渲染（已截图验证）。
-9. GitHub：仓库 `StarryCognet/rankumi`（私有）。本机 git 推送 schannel 握手失败，已设仓库级 `http.sslBackend=openssl`；首次推送用了显式代理。
+1. **全量 UI 重写**：删除旧 Material 主题/页面/组件，整体换成 `prism_ui`；`PrismApp` + `PrismScaffold` + 浮动 AppBar，所有页面补 `context.contentTopPadding`，避免内容钻到 AppBar 下面。
+2. **邮箱密码登录**：`BangumiWebSession` 走 `GET /login` → `POST /FollowTheRabbit`，处理 `chii_auth` cookie、跳转、登录错误；遇到图形验证码时拉取 `/signup/captcha` 并弹窗让用户输入。**不保存密码，只保存 cookie**。
+3. **收藏导入**：登录后用 `/anime/list/{username}/{wish|collect|do|on_hold|dropped}` 抓 HTML，解析封面/标题/评分/集数，支持全部状态合并；未登录时仍按用户名走公开 API。首页不依赖登录。
+4. **系统代理**：`core/system_proxy.dart` 读环境变量或 Windows 注册表，`JsonHttp` / `BangumiAuth` / `BangumiWebSession` / 封面缓存共用；否则 bgm.tv、lain.bgm.tv 在本机会直连失败。
+5. **验证码**：`BangumiCaptchaRequired` 携带 GIF 字节，设置页循环弹验证码，直到成功或取消；密码错误与验证码错误分开展示。
+6. **prism_ui 兼容**：vendor 0.1.3 到 `third_party/prism_ui`，补 `rendering.dart` import；`dependency_overrides` 指向本地，避免 pub 覆盖。
+7. 四个模式视图、选番页、设置页、导出页全部 prism 化；导出仍复用原版式/渲染/文件服务。
+8. 测试增至 **18 个**（新增收藏 HTML 解析 2 个）。
+9. **首页空白修复**：旧 `_BoardCard` 的 `Spacer()` 在无界高度里导致 `RenderFlex` 失败；新列表结构不再有该问题。
+10. GitHub：`StarryCognet/rankumi`（私有）。本机 git 推送 schannel 握手失败，已设仓库级 `http.sslBackend=openssl`。
 
 ## 6. 关键设计约束（别改坏）
 
@@ -135,32 +147,39 @@ test/
 
 ## 7. 下一步顺序与验收
 
-1. **真机运行已构建的 APK**：`build/app/outputs/flutter-apk/app-debug.apk`，验证选番、OAuth 粘贴登录、导出存相册/分享、返回首页自动保存。
-2. **登录验证**：设置页「个人令牌登录」→ 打开令牌页（`https://next.bgm.tv/demo/access-token`，需先登录新站）→ 创建令牌 → 复制 → 回来点「从剪贴板粘贴并登录」。默认推荐这条路，零注册、零回调配置。
-3. **可选：注册 Rankumi OAuth 应用**（`https://bgm.tv/dev/app`，桌面回调 `http://127.0.0.1:53682/callback`，移动端 `https://rankumi.app/oauth/callback`），然后走设置页的「高级：自建 OAuth 应用」。参考项目 xiaoyvyv/bangumi 和 czy0729/Bangumi 都是内置自家 Client ID/Secret + WebView 拦截回调；**不要复用它们的凭据**，那是它们各自的应用身份。
-3. **导出视觉打磨**：真实封面（B 站需要 Referer）检查裁剪、超长标题、分页边界、深色水印可读性。
-4. **依赖清理**：`flutter_web_auth_2` 当前没有代码引用，但会让 Gradle 报 KGP 兼容警告；确认不做 WebView 登录后可以删掉，同时评估 `webview_flutter` 是否保留。
-5. **window_manager 迁移**：从 `legacy.dart` 换成 0.6 原生 `WindowManager.instance.getCurrent()` API，清掉最后 5 条 analyze info。
-6. **B 站数据**：索引接口的 year/area 参数已失效（见第 8 节），后续要么接番剧详情/搜索，要么只保留索引 + 本地过滤。
-7. **二期 Toy**：先写最小 Toy 验证 `fetch`/XHR 是否被平台允许，再决定架构，不要先写后端。
+1. **用真实 Bangumi 账号验证邮箱密码登录**：设置页 → 邮箱 + 密码 → 出现验证码时输入图片字符。当前已实测：登录 POST 能拿到验证码 GIF，公开收藏页能解析 115 条。
+2. **验证私有收藏导入 + 封面**：登录后「Bangumi 收藏」应能读到私密条目；封面 CDN `lain.bgm.tv` 必须走系统代理（`rankumiCacheManager` 已接）。
+3. **Android 真机**：`build/app/outputs/flutter-apk/app-debug.apk`，验证选番、登录、导出存相册/分享。
+4. **导出视觉打磨**：真实封面裁剪、超长标题、分页边界、深色水印可读性；宽屏/窄屏各看一遍。
+5. **依赖清理**：`flutter_web_auth_2` / `webview_flutter` 已不再需要（登录改成网页 cookie），可删掉以消除 Gradle KGP 警告。
+6. **window_manager 迁移**：从 `legacy.dart` 换成 0.6 原生 API，清掉剩余 deprecation info。
+7. **B 站数据**：索引接口的 year/area 参数已失效（见第 8 节），后续要么接详情/搜索，要么只保留索引 + 本地过滤。
+8. **二期 Toy**：先写最小 Toy 验证 `fetch`/XHR 是否被平台允许，再决定架构，不要先写后端。
 
-## 8. Bangumi / B 站接口与登录（含本轮实测）
+## 8. Bangumi / B 站接口与登录（含实测）
 
 - Bangumi API base：`https://api.bgm.tv`；**必须带可识别 User-Agent**。
-- 关键接口：`GET /v0/me`、`GET /v0/users/{username}/collections?subject_type=2&limit=50&offset=`、`POST /v0/search/subjects`、`GET /v0/subjects/{id}`。
-- **个人令牌（推荐）**：`https://next.bgm.tv/demo/access-token`。先在新站 `next.bgm.tv/demo/login` 登录，再创建令牌（可自选有效期），令牌与 OAuth access token 等价。设置页支持粘贴或读剪贴板，验证 `/v0/me` 成功后写系统凭据存储；没有 refresh token，过期时间按 10 年记，启动时不会误走刷新。
-- OAuth：授权 `https://bgm.tv/oauth/authorize`，换 token `https://bgm.tv/oauth/access_token`；token 7 天 + refresh；scope 未实现。
-- 应用注册：`https://bgm.tv/dev/app`，回调必须与代码一致：
-  - 桌面：`http://127.0.0.1:53682/callback`
-  - 移动端预留：`https://rankumi.app/oauth/callback`（目前用“粘贴回调 URL/code”，WebView 拦截留到后续）
-- 参考项目结论：xiaoyvyv/bangumi 内置 `APP_ID/APP_SECRET` + `http://localhost/callback`，czy0729/Bangumi 同样内置自家 OAuth 应用并在 WebView 里截 code；两者的“简单登录”都依赖自己的应用身份，不能直接拿来用。真正零注册的是个人令牌。
-- **实测**：公开收藏接口在国内网络仍可能 502；代码里已给中文提示并优先走带 token 的请求。
+- **邮箱密码登录（当前主路径）**：
+  - `GET https://bgm.tv/login` 拿 `formhash` 和 `chii_sid/chii_sec_id` cookie；
+  - `POST https://bgm.tv/FollowTheRabbit`，字段：`formhash`、`referer`、`dreferer`、`email`、`password`、`captcha_challenge_field`、`loginsubmit=登录`；
+  - 成功下发 `chii_auth` cookie；失败返回 200 错误页。
+  - **图形验证码**：失败页若含「验证码错误」，拉 `GET https://bgm.tv/signup/captcha?<随机数>`（GIF 160×60，绑定当前 cookie），弹窗输入后带同一个 `formhash`/cookie 重发。
+  - **不保存密码**；只把 cookie（json）写入 `flutter_secure_storage`，登录后 `/settings` 里出现 `class="logout"` 即视为有效。
+- **收藏导入**：`GET https://bgm.tv/anime/list/{username}/{wish|collect|do|on_hold|dropped}?page=N`，解析 `#browserItemList li.item`：
+  - 条目 id：`a[href^="/subject/"]`；标题：`h3 a.l` + `small.grey`；封面：`img.cover`；
+  - 个人评分：`.starstop-s .starlight.starsN` → N（0 视为未评分）；
+  - 集数/日期：`p.info.tip`。
+  - 登录后私密收藏同一结构可见；未登录时按用户名走公开 API。
+- **代理**：本机 `bgm.tv`、`api.bgm.tv`、`lain.bgm.tv` 直连失败，必须走 `127.0.0.1:7890`。`core/system_proxy.dart` 读环境变量或 Windows 注册表；`JsonHttp`、`BangumiAuth`、`BangumiWebSession`、封面缓存共用。
+- **个人令牌（兜底）**：`https://next.bgm.tv/demo/access-token`，令牌与 OAuth access token 等价；设置页「用个人令牌」输入。
+- OAuth（旧路径保留代码）：授权 `https://bgm.tv/oauth/authorize`，换 token `https://bgm.tv/oauth/access_token`；需要自建应用和 Client Secret，已不在主 UI 暴露。
+- 参考项目：xiaoyvyv/bangumi 内置自家 `APP_ID/APP_SECRET`，czy0729/Bangumi 同样用自己的 OAuth 应用 + WebView 截 code。**不要复用它们的凭据**；我们改为邮箱密码 + 网页 cookie，避免依赖任何第三方应用身份。
 - **B 站索引实测（2026-11-30）**：
   - `area`、`year` 参数**已被服务端忽略**：不同年份/地区返回同一批结果；只有 `page/pagesize` 生效。
   - 因此 `library_page` 不再展示假的年份/地区筛选，改成“加载索引 + 本地标题过滤 + 加载更多”。
   - `GET /pgc/view/web/season?season_id=` 详情接口仍可用（评分/简介/集数），封面请求需 UA + `Referer: https://www.bilibili.com/`。
 - B 站搜索接口返回 412（需要 WBI + cookie），V1 不接；用索引缓存 + 本地标题过滤。
-- 封面：`cached_network_image` 已配置相同 UA/Referer；导出时走 `DefaultCacheManager`，并发 6 张。
+- 封面：`cached_network_image` 全部显式传 `rankumiCacheManager`；导出也走同一个缓存管理器，并发 6 张。
 
 ## 9. B 站 Toy 二期的硬约束（未变）
 
@@ -175,18 +194,20 @@ test/
 
 ## 10. 已知问题 / 待验证
 
-- Windows 构建依赖 junction 补丁（未开开发者模式）；`flutter clean` 后要重跑 `tool/windows_plugin_junctions.py`。
-- `flutter analyze` 只剩 5 条 `window_manager` legacy 弃用 info（`main.dart`），功能正常。
-- 导出预览会按当前样式全量渲染一次（封面走缓存），条目很多时首次预览偏慢；后续可做降采样或缓存 plan。
-- 对决完成后新增/删除条目不会自动重置 `duel.finished`，会显示“当前 items 顺序 + 旧比较次数”；暂时不影响数据。
-- Android 端 OAuth 还没有 WebView 自动拦截，只能粘贴回调 URL/code。
-- Gradle 构建依赖 `E:/gradle-home/init.gradle` 的阿里云 URL 改写；换网络/换机器要恢复或调整。
-- `flutter_web_auth_2` 未被代码引用，但会触发 Gradle 的 KGP 兼容警告（“未来 Flutter 版本会失败”）；当前构建正常，后续清理依赖。
-- `android/gradle.properties` 的 Gradle 堆已从 8G 调到 4G，是为本机页文件/C 盘空间做的取舍；性能机器可调回。
+- **许可证**：`prism_ui` 是 GPL-3.0，vendor 在 `third_party/prism_ui`。当前仓库私有；一旦对外分发，整个 App 需按 GPL-3.0 处理。若要闭源分发，需要换 UI 库或取得授权。
+- **prism_ui 兼容补丁**：vendor 版只加了 `rendering.dart` import（见 `third_party/prism_ui/PATCHES.md`）；升级 Flutter 后可尝试移除 override。
+- **登录验证码**：Bangumi 在多次失败/风控时会要求图形验证码，当前能拉图并弹窗输入；输错会自动换一张。仍可能有 Passkey/两步验证账号无法用密码登录，需要改用个人令牌。
+- **密码安全**：不保存密码，只保存 cookie；cookie 通过 `flutter_secure_storage` 存储。退出登录会清除 cookie/token。
+- **网页结构依赖**：收藏页解析依赖 `#browserItemList`、`starsN` 等选择器，Bangumi 改版需要同步调整；已加解析单测。
+- **代理依赖**：本机访问 `bgm.tv/lain.bgm.tv` 必须走系统代理；关掉代理后登录、API、Bangumi 封面都会失败（B 站仍可直连）。
+- **OAuth 旧代码**：`BangumiAuth`/桌面回环仍在代码里，但主 UI 已不暴露；`flutter_web_auth_2`、`webview_flutter` 未使用，可清理。
+- Windows 构建依赖 junction 补丁（未开开发者模式）；`flutter clean`/`pub get` 后要重跑 `tool/windows_plugin_junctions.py`。
+- `flutter analyze` 还有 window_manager legacy 与 `sort_child_properties_last` 等 info，无 error/warning。
+- 导出预览会按当前样式全量渲染一次（封面走缓存），条目很多时首次预览偏慢；可做降采样或缓存 plan。
+- 对决完成后新增/删除条目不会自动重置 `duel.finished`；暂时不影响数据。
 - `share_plus` 只在移动端暴露分享按钮；Windows 走“另存为”。
-- Windows 真实封面加载依赖网络与 B 站 Referer；离线时导出会使用渐变占位图。
 - `test/widget_test.dart` 仍是占位测试。
 
 ## 11. 新会话开场提示（直接复制）
 
-> 读 `E:\DSHub\Rankumi\HANDOFF.md`。本地版功能已闭环，analyze 无 error、tests 16/16、Windows debug 构建通过。优先做第 7 节的 Android 真机验证与第 3 节的环境前置（`unset CL`、junction 脚本、TMP 指到 E 盘），再处理导出视觉和 window_manager 迁移。
+> 读 `E:\DSHub\Rankumi\HANDOFF.md`。本地版已闭环，UI 全换成 prism_ui，登录是邮箱密码 + 图形验证码（不保存密码、只存 cookie），tests 18/18。先做第 7 节的真实账号登录/私有收藏/封面验证，注意第 3 节的代理、`unset CL`、junction 和 prism vendor 补丁。

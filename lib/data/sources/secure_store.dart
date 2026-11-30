@@ -1,6 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// 敏感信息：Bangumi Client Secret、access/refresh token。
+/// 敏感信息：Bangumi Client Secret、access/refresh token、网页登录 cookie。
 /// Windows 走凭据管理器，Android 走 Keystore 加密的 SharedPreferences。
 class SecureStore {
   SecureStore({FlutterSecureStorage? storage})
@@ -15,6 +17,8 @@ class SecureStore {
   static const String _tokenExpiry = 'bgm_token_expiry';
   static const String _userId = 'bgm_user_id';
   static const String _username = 'bgm_username';
+  static const String _webCookies = 'bgm_web_cookies';
+  static const String _webUsername = 'bgm_web_username';
 
   Future<void> saveClient(String id, String secret) async {
     await _storage.write(key: _clientId, value: id);
@@ -72,6 +76,36 @@ class SecureStore {
 
   Future<void> saveUsername(String username) =>
       _storage.write(key: _username, value: username);
+
+  /// 保存网页登录的 cookie 与用户名（邮箱密码登录用）。
+  Future<void> saveWebSession(
+    Map<String, String> cookies,
+    String username,
+  ) async {
+    await _storage.write(key: _webCookies, value: jsonEncode(cookies));
+    await _storage.write(key: _webUsername, value: username);
+  }
+
+  Future<(Map<String, String>, String?)?> readWebSession() async {
+    final raw = await _storage.read(key: _webCookies);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final cookies = <String, String>{
+        for (final entry in decoded.entries) '${entry.key}': '${entry.value}',
+      };
+      if (cookies.isEmpty) return null;
+      return (cookies, await _storage.read(key: _webUsername));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> clearWebSession() async {
+    await _storage.delete(key: _webCookies);
+    await _storage.delete(key: _webUsername);
+  }
 
   Future<void> clearSession() async {
     await _storage.delete(key: _accessToken);

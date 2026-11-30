@@ -6,6 +6,7 @@ import 'package:rankumi/data/repositories/board_repository.dart';
 import 'package:rankumi/data/repositories/settings_repository.dart';
 import 'package:rankumi/data/sources/bangumi_api.dart';
 import 'package:rankumi/data/sources/bangumi_auth.dart';
+import 'package:rankumi/data/sources/bangumi_web_session.dart';
 import 'package:rankumi/data/sources/bilibili_api.dart';
 import 'package:rankumi/data/sources/secure_store.dart';
 import 'package:rankumi/state/app_state.dart';
@@ -34,6 +35,7 @@ Future<TestEnv> createTestEnv() async {
     bangumi: BangumiApi(),
     bilibili: BilibiliApi(),
     auth: BangumiAuth(),
+    webSession: BangumiWebSession(),
   );
   return TestEnv(app: app, db: db);
 }

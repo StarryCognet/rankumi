@@ -2,14 +2,17 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/platform.dart';
 import '../../data/models/board.dart';
 import '../../state/app_state.dart';
 import '../../state/board_controller.dart';
-import '../theme.dart';
+import '../dialogs.dart';
+import '../glyphs.dart';
 import 'export_service.dart';
 
 /// 导出页：样式选项 + 实时预览 + PNG/JSON 导入导出。
@@ -24,12 +27,14 @@ class ExportPage extends StatefulWidget {
 
 class _ExportPageState extends State<ExportPage> {
   Timer? _previewDebounce;
+  Timer? _noticeTimer;
   Uint8List? _preview;
   int _pageCount = 0;
   int _generation = 0;
   bool _previewLoading = false;
   bool _exporting = false;
   String? _previewError;
+  String? _notice;
 
   BoardStyle get _style => widget.controller.board.style;
 
@@ -44,14 +49,18 @@ class _ExportPageState extends State<ExportPage> {
   @override
   void dispose() {
     _previewDebounce?.cancel();
+    _noticeTimer?.cancel();
     _generation++;
     super.dispose();
   }
 
-  void _toast(String message) {
+  void _flash(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    _noticeTimer?.cancel();
+    setState(() => _notice = message);
+    _noticeTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _notice = null);
+    });
   }
 
   void _updateStyle(void Function(BoardStyle style) mutate) {
@@ -108,12 +117,12 @@ class _ExportPageState extends State<ExportPage> {
       if (!mounted) return;
       if (isDesktop) {
         if (path == null) return;
-        _toast('已保存到 $path');
+        _flash('已保存到 $path');
       } else {
-        _toast('已保存 ${pngs.length} 张图片到相册');
+        _flash('已保存 ${pngs.length} 张图片到相册');
       }
     } catch (error) {
-      _toast(error is ExportException ? error.message : '导出失败：$error');
+      _flash(error is ExportException ? error.message : '导出失败：$error');
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -126,7 +135,7 @@ class _ExportPageState extends State<ExportPage> {
       final pngs = await ExportService.renderPngs(widget.controller.board);
       await ExportService.sharePngs(pngs, widget.controller.board.title);
     } catch (error) {
-      _toast(error is ExportException ? error.message : '分享失败：$error');
+      _flash(error is ExportException ? error.message : '分享失败：$error');
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -143,12 +152,12 @@ class _ExportPageState extends State<ExportPage> {
       if (!mounted) return;
       if (isDesktop) {
         if (path == null) return;
-        _toast('已导出 JSON：$path');
+        _flash('已导出 JSON：$path');
       } else {
-        _toast('已打开分享面板');
+        _flash('已打开分享面板');
       }
     } catch (error) {
-      _toast(error is ExportException ? error.message : '导出 JSON 失败：$error');
+      _flash(error is ExportException ? error.message : '导出 JSON 失败：$error');
     }
   }
 
@@ -163,37 +172,42 @@ class _ExportPageState extends State<ExportPage> {
       final app = context.read<AppState>();
       await app.addBoardFromJson(decoded);
       if (!mounted) return;
-      final messenger = ScaffoldMessenger.of(context);
       final title = decoded['title'] as String? ?? '未命名谱';
+      await showMessage(context, title: '导入成功', message: '「$title」已加入首页。');
+      if (!mounted) return;
       Navigator.of(context).popUntil((route) => route.isFirst);
-      messenger.showSnackBar(SnackBar(content: Text('已导入「$title」，回到首页查看')));
     } catch (error) {
-      _toast(error is ExportException ? error.message : '导入失败：$error');
+      _flash(error is ExportException ? error.message : '导入失败：$error');
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final board = widget.controller.board;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('导出'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Center(
-              child: Text(
-                '${board.mode.label} · ${board.items.length} 部',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? AppColors.textMuted
-                      : Colors.black45,
+    final scheme = context.colorScheme;
+    return PrismScaffold(
+      bar: PreferredSize(
+        preferredSize: const Size.fromHeight(pageToolbarHeight),
+        child: AppBar(
+          leading: IconButton(
+            icon: const GlyphIcon(Glyphs.chevronBack),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          title: const Text('导出'),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Center(
+                child: Text(
+                  '${board.mode.label} · ${board.items.length} 部',
+                  style: AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: scheme.onSurfaceVariant),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {
@@ -202,7 +216,12 @@ class _ExportPageState extends State<ExportPage> {
           final preview = _previewPanel(context);
           if (!wide) {
             return ListView(
-              padding: const EdgeInsets.fromLTRB(14, 8, 14, 32),
+              padding: EdgeInsets.fromLTRB(
+                14,
+                context.contentTopPadding + 8,
+                14,
+                context.bottomInset + 24,
+              ),
               children: [
                 SizedBox(height: 440, child: preview),
                 const SizedBox(height: 14),
@@ -211,7 +230,12 @@ class _ExportPageState extends State<ExportPage> {
             );
           }
           return Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              context.contentTopPadding + 8,
+              16,
+              context.bottomInset + 20,
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -242,20 +266,15 @@ class _ExportPageState extends State<ExportPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SegmentedButton<int>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: 1080, label: Text('1080 宽')),
-                  ButtonSegment(value: 1440, label: Text('1440 宽')),
-                ],
-                selected: {style.width},
-                onSelectionChanged: (values) =>
-                    _updateStyle((s) => s.width = values.first),
+              SegmentedControl<int>(
+                segments: const [(1080, '1080 宽'), (1440, '1440 宽')],
+                value: style.width,
+                onChanged: (value) => _updateStyle((s) => s.width = value),
               ),
               const SizedBox(height: 6),
               Row(
                 children: [
-                  const Text('列数', style: TextStyle(fontSize: 13)),
+                  const Text('列数'),
                   Expanded(
                     child: Slider(
                       value: style.columns.toDouble(),
@@ -269,15 +288,11 @@ class _ExportPageState extends State<ExportPage> {
                   ),
                   SizedBox(
                     width: 16,
-                    child: Text(
-                      '${style.columns}',
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(fontSize: 13),
-                    ),
+                    child: Text('${style.columns}', textAlign: TextAlign.right),
                   ),
                 ],
               ),
-              _switchTile(
+              _switchRow(
                 '深色背景',
                 style.dark,
                 (value) => _updateStyle((s) => s.dark = value),
@@ -291,17 +306,17 @@ class _ExportPageState extends State<ExportPage> {
           title: '内容',
           child: Column(
             children: [
-              _switchTile(
+              _switchRow(
                 '显示评分',
                 style.showScore,
                 (value) => _updateStyle((s) => s.showScore = value),
               ),
-              _switchTile(
+              _switchRow(
                 '显示名次',
                 style.showRank,
                 (value) => _updateStyle((s) => s.showRank = value),
               ),
-              _switchTile(
+              _switchRow(
                 '水印',
                 style.watermark,
                 (value) => _updateStyle((s) => s.watermark = value),
@@ -318,41 +333,52 @@ class _ExportPageState extends State<ExportPage> {
             children: [
               FilledButton.icon(
                 onPressed: _exporting ? null : _savePng,
-                icon: const Icon(Icons.download_rounded, size: 18),
+                icon: const GlyphIcon(AppGlyphs.importArrow, size: 17),
                 label: Text(_exporting ? '处理中…' : '保存 PNG 长图'),
               ),
               if (!isDesktop) ...[
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
                   onPressed: _exporting ? null : _sharePng,
-                  icon: const Icon(Icons.ios_share_rounded, size: 18),
+                  icon: const GlyphIcon(AppGlyphs.exportArrow, size: 17),
                   label: const Text('分享图片'),
                 ),
               ],
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: _exporting ? null : _exportJson,
-                icon: const Icon(Icons.data_object_rounded, size: 18),
+                icon: const GlyphIcon(AppGlyphs.exportArrow, size: 17),
                 label: const Text('导出 JSON'),
               ),
               const SizedBox(height: 4),
               TextButton.icon(
                 onPressed: _exporting ? null : _importJson,
-                icon: const Icon(Icons.file_open_outlined, size: 18),
+                icon: const GlyphIcon(AppGlyphs.importArrow, size: 17),
                 label: const Text('导入 JSON 到首页'),
               ),
               const SizedBox(height: 6),
               Text(
-                'PNG 超过约 12000px 会自动切成多页；'
-                'JSON 包含四种模式的全部数据，可以跨设备迁移整张谱。',
-                style: TextStyle(
-                  fontSize: 11,
-                  height: 1.5,
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? AppColors.textMuted
-                      : Colors.black45,
-                ),
+                'PNG 超过约 12000px 会自动切成多页；JSON 包含四种模式的全部数据。',
+                style: AppTextStyle.caption2
+                    .of(context)
+                    .copyWith(color: context.colorScheme.onSurfaceVariant),
               ),
+              if (_notice != null) ...[
+                const SizedBox(height: 10),
+                Surface(
+                  color: context.colorScheme.primary.withValues(alpha: 0.10),
+                  shape: AppShape.sm,
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Text(
+                      _notice!,
+                      style: AppTextStyle.caption1
+                          .of(context)
+                          .copyWith(color: context.colorScheme.primary),
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -360,14 +386,12 @@ class _ExportPageState extends State<ExportPage> {
     );
   }
 
-  Widget _switchTile(String title, bool value, ValueChanged<bool> onChanged) {
-    return SwitchListTile(
-      contentPadding: EdgeInsets.zero,
-      dense: true,
-      visualDensity: VisualDensity.compact,
-      title: Text(title, style: const TextStyle(fontSize: 13)),
-      value: value,
-      onChanged: onChanged,
+  Widget _switchRow(String title, bool value, ValueChanged<bool> onChanged) {
+    return Row(
+      children: [
+        Expanded(child: Text(title)),
+        Switch(value: value, onChanged: onChanged),
+      ],
     );
   }
 
@@ -376,34 +400,23 @@ class _ExportPageState extends State<ExportPage> {
     required String title,
     required Widget child,
   }) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      decoration: BoxDecoration(
-        color: dark ? AppColors.inkSurface : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: dark ? AppColors.inkLine : AppColors.paperLine,
+    final scheme = context.colorScheme;
+    return Surface(
+      color: SurfaceLevel.card.colorOf(scheme),
+      shape: AppShape.lg,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              style: AppTextStyle.subheadline.of(context, emphasized: true),
+            ),
+            const SizedBox(height: 10),
+            child,
+          ],
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: dark ? AppColors.text : AppColors.textDark,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          child,
-        ],
       ),
     );
   }
@@ -411,40 +424,34 @@ class _ExportPageState extends State<ExportPage> {
   // ------------------------------------------------------------ 预览
 
   Widget _previewPanel(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      decoration: BoxDecoration(
-        color: dark ? AppColors.inkSurface : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: dark ? AppColors.inkLine : AppColors.paperLine,
-        ),
-      ),
+    final scheme = context.colorScheme;
+    return Surface(
+      color: SurfaceLevel.card.colorOf(scheme),
+      shape: AppShape.lg,
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+            padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
             child: Row(
               children: [
-                const Text(
+                Text(
                   '预览',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+                  style: AppTextStyle.subheadline.of(context, emphasized: true),
                 ),
                 const SizedBox(width: 8),
                 if (_pageCount > 1)
                   Text(
                     '共 $_pageCount 页',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: dark ? AppColors.textMuted : Colors.black45,
-                    ),
+                    style: AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
                   ),
                 const Spacer(),
                 IconButton(
                   tooltip: '重新生成预览',
+                  icon: const GlyphIcon(AppGlyphs.refresh, size: 19),
                   onPressed: _previewLoading ? null : _generatePreview,
-                  icon: const Icon(Icons.refresh_rounded, size: 19),
                 ),
               ],
             ),
@@ -453,17 +460,17 @@ class _ExportPageState extends State<ExportPage> {
           Expanded(
             child: Container(
               width: double.infinity,
-              color: dark ? AppColors.ink : AppColors.paper,
-              child: _previewContent(context, dark),
+              color: scheme.surfaceContainerLow,
+              child: _previewContent(context),
             ),
           ),
-          if (_previewLoading) const LinearProgressIndicator(minHeight: 3),
+          if (_previewLoading) const LinearProgressIndicator(),
         ],
       ),
     );
   }
 
-  Widget _previewContent(BuildContext context, bool dark) {
+  Widget _previewContent(BuildContext context) {
     if (_previewError != null) {
       return Center(
         child: Padding(
@@ -471,7 +478,7 @@ class _ExportPageState extends State<ExportPage> {
           child: Text(
             _previewError!,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12.5, height: 1.5),
+            style: AppTextStyle.footnote.of(context),
           ),
         ),
       );
@@ -479,23 +486,21 @@ class _ExportPageState extends State<ExportPage> {
     final preview = _preview;
     if (preview == null) {
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(
-              width: 28,
-              height: 28,
-              child: CircularProgressIndicator(strokeWidth: 2.5),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              '正在生成预览…',
-              style: TextStyle(
-                fontSize: 12.5,
-                color: dark ? AppColors.textMuted : Colors.black45,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(width: 220, child: const LinearProgressIndicator()),
+              const SizedBox(height: 12),
+              Text(
+                '正在生成预览…',
+                style: AppTextStyle.footnote
+                    .of(context)
+                    .copyWith(color: context.colorScheme.onSurfaceVariant),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }

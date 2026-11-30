@@ -1,7 +1,10 @@
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/constants.dart';
+import '../../data/cover_cache.dart';
 import '../../data/models/anime_ref.dart';
 import '../../data/models/board.dart';
 import '../../state/board_controller.dart';
@@ -18,178 +21,107 @@ class RankView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = controller.board.items;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 860),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
-              child: Text(
-                '按住右侧手柄拖动排序，第 1 名就是你最推荐的那部。',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  color: dark ? AppColors.textMuted : Colors.black45,
-                ),
-              ),
-            ),
-            Expanded(
-              child: ReorderableListView.builder(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
-                itemCount: items.length,
-                onReorderItem: controller.reorderRankItem,
-                buildDefaultDragHandles: false,
-                proxyDecorator: (child, index, animation) =>
-                    Material(color: Colors.transparent, child: child),
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  return _RankRow(
-                    key: ValueKey(item.ref.key),
-                    controller: controller,
-                    item: item,
-                    index: index,
-                  );
-                },
-              ),
-            ),
-          ],
+    final scheme = context.colorScheme;
+    return PrismReorderableListView(
+      padding: EdgeInsets.fromLTRB(14, 4, 14, context.bottomInset + 24),
+      header: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
+        child: Text(
+          '按住右侧手柄拖动排序，第 1 名就是你最推荐的那部。',
+          style: AppTextStyle.footnote
+              .of(context)
+              .copyWith(color: scheme.onSurfaceVariant),
         ),
       ),
-    );
-  }
-}
-
-class _RankRow extends StatelessWidget {
-  const _RankRow({
-    super.key,
-    required this.controller,
-    required this.item,
-    required this.index,
-  });
-
-  final BoardController controller;
-  final BoardItem item;
-  final int index;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final muted = dark ? AppColors.textMuted : Colors.black45;
-    final top = index < 3;
-    final rate = item.effectiveRate;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: dark ? AppColors.inkSurface : Colors.white,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(
-          color: dark ? AppColors.inkLine : AppColors.paperLine,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => showItemSheet(context, controller, item),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 9, 4, 9),
-          child: Row(
+      itemCount: items.length,
+      onReorderItem: controller.reorderRank,
+      proxyDecorator: (child, index, animation) => child,
+      itemBuilder: (context, index) {
+        final item = items[index];
+        final top = index < 3;
+        return DecorationListItem(
+          key: ValueKey(item.ref.key),
+          leading: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               SizedBox(
-                width: 44,
+                width: 32,
                 child: Text(
                   '${index + 1}',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: top ? 22 : 17,
-                    fontWeight: FontWeight.w900,
-                    color: top ? AppColors.coral : muted,
-                  ),
+                  style: AppTextStyle.title3
+                      .of(context, emphasized: top)
+                      .copyWith(
+                        color: top ? scheme.primary : scheme.onSurfaceVariant,
+                      ),
                 ),
               ),
               _Thumb(ref: item.ref),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.ref.displayTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: dark ? AppColors.text : AppColors.textDark,
-                      ),
-                    ),
-                    if (item.ref.subtitle.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        item.ref.subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11, color: muted),
-                      ),
-                    ],
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 3,
-                      children: [
-                        if (item.ref.bangumiScore != null)
-                          _Meta(
-                            'Bangumi ${item.ref.bangumiScore!.toStringAsFixed(1)}',
-                          ),
-                        if (item.ref.bilibiliScore != null)
-                          _Meta(
-                            'B站 ${item.ref.bilibiliScore!.toStringAsFixed(1)}',
-                          ),
-                        if (item.ref.eps != null) _Meta('${item.ref.eps} 话'),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              if (rate > 0)
+            ],
+          ),
+          title: Text(
+            item.ref.displayTitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyle.subheadline.of(context, emphasized: true),
+          ),
+          subtitle: Text(
+            _metaOf(item),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyle.footnote
+                .of(context)
+                .copyWith(color: scheme.onSurfaceVariant),
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (item.effectiveRate > 0)
                 Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 8),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.amber,
+                    color: kBrandAmber,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
-                    '$rate',
+                    '${item.effectiveRate}',
                     style: const TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 12,
                       fontWeight: FontWeight.w900,
-                      color: AppColors.textDark,
+                      color: Color(0xFF1B1C1F),
                     ),
                   ),
                 ),
               ReorderableDragStartListener(
                 index: index,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 12,
-                  ),
-                  child: Icon(
-                    Icons.drag_indicator_rounded,
+                  padding: const EdgeInsets.only(left: 10, right: 2),
+                  child: GlyphIcon(
+                    Glyphs.dragHandle,
                     size: 20,
-                    color: muted,
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
               ),
             ],
           ),
-        ),
-      ),
+          onPressed: () => showItemSheet(context, controller, item),
+        );
+      },
     );
+  }
+
+  static String _metaOf(BoardItem item) {
+    final parts = <String>[
+      if (item.ref.bangumiScore != null)
+        'Bangumi ${item.ref.bangumiScore!.toStringAsFixed(1)}',
+      if (item.ref.bilibiliScore != null)
+        'B站 ${item.ref.bilibiliScore!.toStringAsFixed(1)}',
+      if (item.ref.eps != null) '${item.ref.eps} 话',
+    ];
+    return parts.isEmpty ? '暂无评分信息' : parts.join(' · ');
   }
 }
 
@@ -202,43 +134,25 @@ class _Thumb extends StatelessWidget {
   Widget build(BuildContext context) {
     final url = ref.coverUrl;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(7),
       child: SizedBox(
-        width: 44,
-        height: 62,
+        width: 40,
+        height: 56,
         child: url == null || url.isEmpty
             ? CoverPlaceholder(title: ref.displayTitle)
             : CachedNetworkImage(
+                cacheManager: rankumiCacheManager,
                 imageUrl: url,
                 fit: BoxFit.cover,
                 httpHeaders: const {
                   'User-Agent': kUserAgent,
                   'Referer': kBilibiliReferer,
                 },
-                fadeInDuration: const Duration(milliseconds: 120),
                 placeholder: (_, _) =>
                     CoverPlaceholder(title: ref.displayTitle),
                 errorWidget: (_, _, _) =>
                     CoverPlaceholder(title: ref.displayTitle),
               ),
-      ),
-    );
-  }
-}
-
-class _Meta extends StatelessWidget {
-  const _Meta(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Text(
-      text,
-      style: TextStyle(
-        fontSize: 11,
-        color: dark ? AppColors.textMuted : Colors.black45,
       ),
     );
   }

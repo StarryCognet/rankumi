@@ -1,57 +1,50 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/platform.dart';
 import '../../data/models/board.dart';
 import '../../data/models/tier.dart';
 import '../../state/board_controller.dart';
-import '../theme.dart';
+import '../dialogs.dart';
+import '../glyphs.dart';
 import '../widgets/item_sheet.dart';
 import '../widgets/poster_card.dart';
 
-/// Tiermaker 式分级板：档位可增删改色，卡片可跨档拖拽。
+/// 分级板：档位可增删改色，卡片可跨档拖拽。
 class TierView extends StatelessWidget {
   const TierView({super.key, required this.controller});
 
   final BoardController controller;
 
-  static const _palette = [
-    0xFFFF6B6B,
-    0xFFFF922B,
-    0xFFFFD43B,
-    0xFF69DB7C,
-    0xFF38D9A9,
-    0xFF4DABF7,
-    0xFF9775FA,
-    0xFFF06595,
-    0xFF868E96,
-  ];
-
   @override
   Widget build(BuildContext context) {
     final board = controller.board;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+      padding: EdgeInsets.fromLTRB(14, 4, 14, context.bottomInset + 24),
       children: [
         _TierRow(
           controller: controller,
           tier: null,
           label: '未分级',
-          color: 0xFF495057,
+          colorValue: 0xFF495057,
         ),
         for (final tier in board.tiers)
           _TierRow(
             controller: controller,
             tier: tier,
             label: tier.name,
-            color: tier.colorValue,
+            colorValue: tier.colorValue,
           ),
-        const SizedBox(height: 4),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: () => _addTier(context),
-            icon: const Icon(Icons.add_rounded, size: 18),
-            label: const Text('添加档位'),
+        Padding(
+          padding: const EdgeInsets.only(top: 6, left: 4),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: TonalButton(
+              glyph: AppGlyphs.add,
+              label: '添加档位',
+              onPressed: () => _addTier(context),
+            ),
           ),
         ),
       ],
@@ -59,91 +52,18 @@ class TierView extends StatelessWidget {
   }
 
   Future<void> _addTier(BuildContext context) async {
-    final result = await _tierDialog(context, title: '添加档位');
-    if (result == null) return;
-    controller.addTier(name: result.$1, colorValue: result.$2);
+    final name = await promptText(
+      context,
+      title: '添加档位',
+      hint: '例如 S、夯、神作',
+      label: '档位名称',
+      confirm: '下一步',
+    );
+    if (name == null || !context.mounted) return;
+    final color = await pickTierColor(context, title: '档位颜色');
+    if (color == null) return;
+    controller.addTier(name: name.isEmpty ? '新档位' : name, colorValue: color);
   }
-}
-
-Future<(String, int)?> _tierDialog(
-  BuildContext context, {
-  required String title,
-  String initialName = '',
-  int initialColor = 0xFF868E96,
-}) {
-  final nameController = TextEditingController(text: initialName);
-  var color = initialColor;
-  return showDialog<(String, int)>(
-    context: context,
-    builder: (dialogContext) => StatefulBuilder(
-      builder: (dialogContext, setState) => AlertDialog(
-        title: Text(title),
-        content: SizedBox(
-          width: 380,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TextField(
-                controller: nameController,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: '档位名称',
-                  hintText: '例如 S、夯、神作',
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                '颜色',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final value in TierView._palette)
-                    InkWell(
-                      onTap: () => setState(() => color = value),
-                      borderRadius: BorderRadius.circular(20),
-                      child: Container(
-                        width: 30,
-                        height: 30,
-                        decoration: BoxDecoration(
-                          color: Color(value),
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: color == value
-                                ? Colors.white
-                                : Colors.transparent,
-                            width: 2,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop((
-              nameController.text.trim().isEmpty
-                  ? '新档位'
-                  : nameController.text.trim(),
-              color,
-            )),
-            child: const Text('保存'),
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 class _TierRow extends StatelessWidget {
@@ -151,158 +71,155 @@ class _TierRow extends StatelessWidget {
     required this.controller,
     required this.tier,
     required this.label,
-    required this.color,
+    required this.colorValue,
   });
 
   final BoardController controller;
   final Tier? tier;
   final String label;
-  final int color;
+  final int colorValue;
 
   @override
   Widget build(BuildContext context) {
     final board = controller.board;
     final items = board.itemsInTier(tier?.id);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: dark ? AppColors.inkSurface : Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: dark ? AppColors.inkLine : AppColors.paperLine,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              width: 72,
-              color: Color(color),
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                    ),
-                  ),
-                  if (tier != null) ...[
-                    const SizedBox(height: 2),
-                    SizedBox(
-                      height: 24,
-                      width: 28,
-                      child: PopupMenuButton<String>(
-                        tooltip: '档位设置',
-                        padding: EdgeInsets.zero,
-                        icon: const Icon(
-                          Icons.more_horiz_rounded,
-                          size: 16,
-                          color: Colors.white70,
-                        ),
-                        onSelected: (value) => _onTierAction(context, value),
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(value: 'rename', child: Text('重命名')),
-                          PopupMenuItem(value: 'color', child: Text('改颜色')),
-                          PopupMenuItem(value: 'up', child: Text('上移')),
-                          PopupMenuItem(value: 'down', child: Text('下移')),
-                          PopupMenuItem(value: 'delete', child: Text('删除档位')),
-                        ],
+    final scheme = context.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Surface(
+        color: SurfaceLevel.card.colorOf(scheme),
+        shape: AppShape.lg,
+        clipBehavior: Clip.antiAlias,
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                width: 74,
+                color: Color(colorValue),
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                        color: Color(0xFFFFFFFF),
                       ),
                     ),
-                  ],
-                ],
-              ),
-            ),
-            Expanded(
-              child: DragTarget<String>(
-                onWillAcceptWithDetails: (details) =>
-                    board.itemByKey(details.data)?.tierId != tier?.id,
-                onAcceptWithDetails: (details) {
-                  controller.moveItem(details.data, tier?.id, items.length);
-                },
-                builder: (context, candidate, rejected) {
-                  return AnimatedContainer(
-                    duration: const Duration(milliseconds: 120),
-                    constraints: const BoxConstraints(minHeight: 132),
-                    padding: const EdgeInsets.all(10),
-                    color: candidate.isNotEmpty
-                        ? AppColors.coral.withValues(alpha: 0.07)
-                        : Colors.transparent,
-                    child: items.isEmpty
-                        ? Center(
-                            child: Text(
-                              candidate.isNotEmpty ? '放到「$label」' : '拖到这里',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: dark
-                                    ? AppColors.textMuted
-                                    : Colors.black38,
-                              ),
-                            ),
-                          )
-                        : Wrap(
-                            spacing: 10,
-                            runSpacing: 12,
-                            children: [
-                              for (var i = 0; i < items.length; i++)
-                                _TierCard(
-                                  controller: controller,
-                                  item: items[i],
-                                  tierId: tier?.id,
-                                  index: i,
-                                ),
-                            ],
+                    if (tier != null)
+                      PopupAnchor(
+                        targetBuilder: (open) => IconButton(
+                          icon: const GlyphIcon(
+                            Glyphs.more,
+                            size: 16,
+                            color: Color(0xBBFFFFFF),
                           ),
-                  );
-                },
+                          onPressed: open,
+                        ),
+                        popupBuilder: (_) => PopupMenu(
+                          items: [
+                            PopupMenuItem(
+                              label: '重命名',
+                              glyph: AppGlyphs.edit,
+                              onPressed: () => _rename(context),
+                            ),
+                            PopupMenuItem(
+                              label: '改颜色',
+                              glyph: AppGlyphs.star,
+                              onPressed: () => _changeColor(context),
+                            ),
+                            PopupMenuItem(
+                              label: '上移',
+                              glyph: AppGlyphs.up,
+                              onPressed: () =>
+                                  controller.moveTier(tier!.id, -1),
+                            ),
+                            PopupMenuItem(
+                              label: '下移',
+                              glyph: AppGlyphs.down,
+                              onPressed: () => controller.moveTier(tier!.id, 1),
+                            ),
+                            PopupMenuItem(
+                              label: '删除档位',
+                              glyph: AppGlyphs.trash,
+                              danger: true,
+                              onPressed: () => controller.deleteTier(tier!.id),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-          ],
+              Expanded(
+                child: DragTarget<String>(
+                  onWillAcceptWithDetails: (details) =>
+                      board.itemByKey(details.data)?.tierId != tier?.id,
+                  onAcceptWithDetails: (details) {
+                    controller.moveItem(details.data, tier?.id, items.length);
+                  },
+                  builder: (context, candidate, rejected) {
+                    return AnimatedContainer(
+                      duration: const Duration(milliseconds: 120),
+                      constraints: const BoxConstraints(minHeight: 132),
+                      padding: const EdgeInsets.all(10),
+                      color: candidate.isNotEmpty
+                          ? scheme.primary.withValues(alpha: 0.08)
+                          : const Color(0x00000000),
+                      child: items.isEmpty
+                          ? Center(
+                              child: Text(
+                                candidate.isNotEmpty ? '放到「$label」' : '拖到这里',
+                                style: AppTextStyle.footnote
+                                    .of(context)
+                                    .copyWith(color: scheme.onSurfaceVariant),
+                              ),
+                            )
+                          : Wrap(
+                              spacing: 10,
+                              runSpacing: 12,
+                              children: [
+                                for (var i = 0; i < items.length; i++)
+                                  _TierCard(
+                                    controller: controller,
+                                    item: items[i],
+                                    tierId: tier?.id,
+                                    index: i,
+                                  ),
+                              ],
+                            ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Future<void> _onTierAction(BuildContext context, String action) async {
-    final current = tier;
-    if (current == null) return;
-    switch (action) {
-      case 'rename':
-        final result = await _tierDialog(
-          context,
-          title: '重命名档位',
-          initialName: current.name,
-          initialColor: current.colorValue,
-        );
-        if (result != null) {
-          controller.renameTier(current.id, result.$1);
-          if (result.$2 != current.colorValue) {
-            controller.setTierColor(current.id, result.$2);
-          }
-        }
-      case 'color':
-        final result = await _tierDialog(
-          context,
-          title: '档位颜色',
-          initialName: current.name,
-          initialColor: current.colorValue,
-        );
-        if (result != null) controller.setTierColor(current.id, result.$2);
-      case 'up':
-        controller.moveTier(current.id, -1);
-      case 'down':
-        controller.moveTier(current.id, 1);
-      case 'delete':
-        controller.deleteTier(current.id);
-    }
+  Future<void> _rename(BuildContext context) async {
+    final name = await promptText(
+      context,
+      title: '重命名档位',
+      initial: tier?.name ?? '',
+    );
+    if (name == null || name.isEmpty) return;
+    controller.renameTier(tier!.id, name);
+  }
+
+  Future<void> _changeColor(BuildContext context) async {
+    final color = await pickTierColor(
+      context,
+      title: '档位颜色',
+      initial: tier?.colorValue ?? 0xFF868E96,
+    );
+    if (color != null) controller.setTierColor(tier!.id, color);
   }
 }
 
@@ -345,7 +262,7 @@ class _TierCard extends StatelessWidget {
                 child: Container(
                   width: 3,
                   decoration: BoxDecoration(
-                    color: AppColors.coral,
+                    color: context.colorScheme.primary,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -357,10 +274,12 @@ class _TierCard extends StatelessWidget {
   }
 
   Widget _draggable(BuildContext context, Widget card) {
-    final feedback = Material(
-      color: Colors.transparent,
-      child: Opacity(
-        opacity: 0.92,
+    final feedback = Opacity(
+      opacity: 0.92,
+      child: Surface(
+        color: SurfaceLevel.floatingOf(context.colorScheme)
+            .colorOf(context.colorScheme),
+        shape: AppShape.md,
         child: PosterCard(
           ref: item.ref,
           width: 104,

@@ -1,17 +1,21 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/models/anime_ref.dart';
 import '../../data/models/board.dart';
 import '../../state/app_state.dart';
 import '../../state/board_controller.dart';
+import '../dialogs.dart';
 import '../export/export_page.dart';
+import '../glyphs.dart';
 import '../modes/duel_view.dart';
 import '../modes/rank_view.dart';
 import '../modes/score_view.dart';
 import '../modes/tier_view.dart';
-import '../theme.dart';
-import '../widgets/mode_switcher.dart';
 import 'library_page.dart';
 
 class EditorPage extends StatefulWidget {
@@ -30,6 +34,8 @@ class EditorPage extends StatefulWidget {
 
 class _EditorPageState extends State<EditorPage> {
   late final BoardController _controller;
+  Timer? _hintTimer;
+  String? _hint;
 
   @override
   void initState() {
@@ -42,84 +48,47 @@ class _EditorPageState extends State<EditorPage> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         final added = _controller.addRefs(widget.initialRefs);
-        if (added > 0) _toast('已加入 $added 部');
+        if (added > 0) _flash('已加入 $added 部');
       });
     }
   }
 
   @override
   void dispose() {
+    _hintTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
-  void _toast(String message) {
+  void _flash(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    _hintTimer?.cancel();
+    setState(() => _hint = message);
+    _hintTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _hint = null);
+    });
   }
 
   Future<void> _addItems() async {
-    final refs = await Navigator.of(context).push<List<AnimeRef>>(
-      MaterialPageRoute(
-        builder: (_) => LibraryPage(
-          existingKeys: {
-            for (final item in _controller.board.items) ...item.ref.dedupeKeys,
-          },
-        ),
+    final refs = await BaseNavigator.push<List<AnimeRef>>(
+      context,
+      LibraryPage(
+        existingKeys: {
+          for (final item in _controller.board.items) ...item.ref.dedupeKeys,
+        },
       ),
     );
     if (refs == null || refs.isEmpty) return;
     final added = _controller.addRefs(refs);
-    _toast(added == 0 ? '这些番已经在谱里了' : '已加入 $added 部');
+    _flash(added == 0 ? '这些番已经在谱里了' : '已加入 $added 部');
   }
 
   Future<void> _rename() async {
-    final titleController = TextEditingController(
-      text: _controller.board.title,
-    );
-    final subtitleController = TextEditingController(
-      text: _controller.board.subtitle,
-    );
-    final result = await showDialog<(String, String)>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('编辑标题'),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: titleController,
-                autofocus: true,
-                decoration: const InputDecoration(labelText: '标题'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: subtitleController,
-                decoration: const InputDecoration(
-                  labelText: '副标题（可选）',
-                  hintText: '例如：2026 年我看过的番',
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop((
-              titleController.text.trim(),
-              subtitleController.text.trim(),
-            )),
-            child: const Text('保存'),
-          ),
-        ],
-      ),
+    final result = await promptTitleAndSubtitle(
+      context,
+      title: '编辑标题',
+      initialTitle: _controller.board.title,
+      initialSubtitle: _controller.board.subtitle,
     );
     if (result == null) return;
     if (result.$1.isNotEmpty) _controller.updateTitle(result.$1);
@@ -129,14 +98,15 @@ class _EditorPageState extends State<EditorPage> {
   Future<void> _export() async {
     await _controller.flush();
     if (!mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => ExportPage(controller: _controller)),
+    await BaseNavigator.push<void>(
+      context,
+      ExportPage(controller: _controller),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = context.colorScheme;
     return ListenableBuilder(
       listenable: _controller,
       builder: (context, _) {
@@ -145,106 +115,142 @@ class _EditorPageState extends State<EditorPage> {
           onPopInvokedWithResult: (didPop, _) {
             if (didPop) _controller.flush();
           },
-          child: Scaffold(
-            appBar: AppBar(
-              leading: IconButton(
-                tooltip: '返回',
-                icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: () async {
-                  await _controller.flush();
-                  if (context.mounted) Navigator.of(context).pop();
-                },
-              ),
-              title: InkWell(
-                onTap: _rename,
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 2,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        board.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        board.subtitle.isEmpty
-                            ? '${board.items.length} 部 · 点标题可改名'
-                            : board.subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w400,
-                          color: dark ? AppColors.textMuted : Colors.black45,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                IconButton(
-                  tooltip: '撤销',
-                  onPressed: _controller.canUndo ? _controller.undo : null,
-                  icon: const Icon(Icons.undo_rounded),
-                ),
-                IconButton(
-                  tooltip: '重做',
-                  onPressed: _controller.canRedo ? _controller.redo : null,
-                  icon: const Icon(Icons.redo_rounded),
-                ),
-                IconButton(
-                  tooltip: '添加番剧',
-                  onPressed: _addItems,
-                  icon: const Icon(Icons.add_circle_outline_rounded),
-                ),
-                PopupMenuButton<String>(
-                  tooltip: '更多',
-                  onSelected: (value) {
-                    if (value == 'rename') _rename();
-                    if (value == 'export') _export();
+          child: PrismScaffold(
+            bar: PreferredSize(
+              preferredSize: const Size.fromHeight(pageToolbarHeight),
+              child: AppBar(
+                leading: IconButton(
+                  tooltip: '返回',
+                  icon: const GlyphIcon(Glyphs.chevronBack),
+                  onPressed: () async {
+                    await _controller.flush();
+                    if (context.mounted) Navigator.of(context).pop();
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'rename', child: Text('编辑标题')),
-                    PopupMenuItem(value: 'export', child: Text('导出')),
-                  ],
                 ),
-                const SizedBox(width: 4),
-              ],
+                title: PressRegion(
+                  onTap: _rename,
+                  shape: AppShape.sm,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 2,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          board.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.pageTitle.of(context),
+                        ),
+                        Text(
+                          board.subtitle.isEmpty
+                              ? '${board.items.length} 部 · 点标题可改名'
+                              : board.subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.caption2
+                              .of(context)
+                              .copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                actions: [
+                  IconButton(
+                    tooltip: '撤销',
+                    icon: const GlyphIcon(AppGlyphs.undo, size: 21),
+                    onPressed: _controller.canUndo ? _controller.undo : null,
+                  ),
+                  IconButton(
+                    tooltip: '重做',
+                    icon: const GlyphIcon(AppGlyphs.redo, size: 21),
+                    onPressed: _controller.canRedo ? _controller.redo : null,
+                  ),
+                  IconButton(
+                    tooltip: '添加番剧',
+                    icon: const GlyphIcon(AppGlyphs.add),
+                    onPressed: _addItems,
+                  ),
+                  IconButton(
+                    tooltip: '导出',
+                    icon: const GlyphIcon(AppGlyphs.exportArrow),
+                    onPressed: _export,
+                  ),
+                  PopupAnchor(
+                    targetBuilder: (open) => IconButton(
+                      tooltip: '更多',
+                      icon: const GlyphIcon(Glyphs.more),
+                      onPressed: open,
+                    ),
+                    popupBuilder: (_) => PopupMenu(
+                      items: [
+                        PopupMenuItem(
+                          label: '编辑标题',
+                          glyph: AppGlyphs.edit,
+                          onPressed: _rename,
+                        ),
+                        PopupMenuItem(
+                          label: '导出 PNG / JSON',
+                          glyph: AppGlyphs.exportArrow,
+                          onPressed: _export,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
             body: Column(
               children: [
+                SizedBox(height: context.contentTopPadding),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: SegmentedControl<BoardMode>(
+                    segments: [
+                      for (final mode in BoardMode.values) (mode, mode.label),
+                    ],
+                    value: board.mode,
+                    onChanged: _controller.setMode,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                   child: Row(
                     children: [
-                      ModeSwitcher(
-                        mode: board.mode,
-                        onChanged: _controller.setMode,
+                      const GlyphIcon(
+                        Glyphs.check,
+                        size: 14,
+                        color: Color(0xFF34C759),
                       ),
-                      const Spacer(),
-                      _SaveBadge(controller: _controller),
-                      const SizedBox(width: 8),
-                      FilledButton.tonalIcon(
-                        onPressed: _export,
-                        icon: const Icon(Icons.ios_share_rounded, size: 17),
-                        label: const Text('导出'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.coral.withValues(
-                            alpha: 0.16,
-                          ),
-                          foregroundColor: AppColors.coral,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '自动保存',
+                        style: AppTextStyle.caption2
+                            .of(context)
+                            .copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                      if (_hint != null) ...[
+                        const SizedBox(width: 12),
+                        Text(
+                          _hint!,
+                          style: AppTextStyle.caption2
+                              .of(context)
+                              .copyWith(
+                                color: scheme.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
                         ),
+                      ],
+                      const Spacer(),
+                      Text(
+                        '${board.items.length} 部',
+                        style: AppTextStyle.caption2
+                            .of(context)
+                            .copyWith(color: scheme.onSurfaceVariant),
                       ),
                     ],
                   ),
@@ -268,35 +274,6 @@ class _EditorPageState extends State<EditorPage> {
   }
 }
 
-class _SaveBadge extends StatelessWidget {
-  const _SaveBadge({required this.controller});
-
-  final BoardController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          Icons.check_circle_outline_rounded,
-          size: 14,
-          color: dark ? AppColors.textMuted : Colors.black38,
-        ),
-        const SizedBox(width: 4),
-        Text(
-          '自动保存',
-          style: TextStyle(
-            fontSize: 11,
-            color: dark ? AppColors.textMuted : Colors.black38,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _EmptyEditor extends StatelessWidget {
   const _EmptyEditor({required this.onAdd});
 
@@ -304,26 +281,14 @@ class _EmptyEditor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text(
-            '这张谱还是空的',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            '从 Bangumi 收藏或 B 站番剧里挑几部进来。',
-            style: TextStyle(fontSize: 13, color: Colors.grey),
-          ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: onAdd,
-            icon: const Icon(Icons.add_rounded, size: 18),
-            label: const Text('添加番剧'),
-          ),
-        ],
+    return NullStatus(
+      label: '这张谱还是空的',
+      description: '从 Bangumi 收藏或 B 站番剧里挑几部进来。',
+      illustration: Illustration.search,
+      action: FilledButton.icon(
+        onPressed: onAdd,
+        icon: const GlyphIcon(AppGlyphs.add, size: 17),
+        label: const Text('添加番剧'),
       ),
     );
   }

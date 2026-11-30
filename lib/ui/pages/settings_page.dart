@@ -1,17 +1,19 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants.dart';
 import '../../core/errors.dart';
-import '../../core/platform.dart';
 import '../../data/app_database.dart';
-import '../../data/sources/bangumi_auth.dart';
+import '../../data/sources/bangumi_web_session.dart';
 import '../../state/app_state.dart';
-import '../theme.dart';
+import '../dialogs.dart';
+import '../glyphs.dart';
 
-/// 设置与登录：个人令牌优先，OAuth 作为高级选项；另有用户名导入、主题、关于。
+/// 设置与登录：邮箱密码优先，个人令牌兜底；另有用户名导入、主题、关于。
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
 
@@ -20,67 +22,36 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  final _token = TextEditingController();
-  final _clientId = TextEditingController();
-  final _clientSecret = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
   final _username = TextEditingController();
-  final _code = TextEditingController();
 
   bool _busy = false;
-  bool _obscureToken = true;
-  bool _obscureSecret = true;
   String? _error;
   String? _dbPath;
 
   @override
   void initState() {
     super.initState();
-    _loadSavedValues();
+    final app = context.read<AppState>();
+    _username.text = app.webSession.username ?? app.username ?? '';
+    _loadDbPath();
   }
 
   @override
   void dispose() {
-    _token.dispose();
-    _clientId.dispose();
-    _clientSecret.dispose();
+    _email.dispose();
+    _password.dispose();
     _username.dispose();
-    _code.dispose();
     super.dispose();
   }
 
-  Future<void> _loadSavedValues() async {
-    final app = context.read<AppState>();
-    final (id, secret) = await app.secure.readClient();
-    final dbPath = await AppDatabase.databasePath();
-    if (!mounted) return;
-    setState(() {
-      if (id != null) _clientId.text = id;
-      if (secret != null) _clientSecret.text = secret;
-      _username.text = app.username ?? '';
-      _dbPath = dbPath;
-    });
+  Future<void> _loadDbPath() async {
+    final path = await AppDatabase.databasePath();
+    if (mounted) setState(() => _dbPath = path);
   }
 
-  void _toast(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  bool _validateClient() {
-    if (_clientId.text.trim().isEmpty || _clientSecret.text.trim().isEmpty) {
-      setState(
-        () => _error =
-            '先填 Client ID 和 Client Secret。'
-            '在 bgm.tv/dev/app 注册应用后就能拿到，回调地址见下方。',
-      );
-      return false;
-    }
-    setState(() => _error = null);
-    return true;
-  }
-
-  Future<void> _run(Future<void> Function() task, String success) async {
+  Future<void> _run(Future<void> Function() task) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -88,7 +59,6 @@ class _SettingsPageState extends State<SettingsPage> {
     });
     try {
       await task();
-      _toast(success);
     } on AuthException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } on ApiException catch (error) {
@@ -100,638 +70,357 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  Future<void> _saveClient() async {
-    if (!_validateClient()) return;
-    final app = context.read<AppState>();
-    await _run(
-      () => app.saveClientConfig(
-        clientId: _clientId.text.trim(),
-        clientSecret: _clientSecret.text.trim(),
-      ),
-      'Client 配置已保存到系统凭据存储',
-    );
-  }
-
-  Future<void> _openTokenPage() async {
-    final opened = await launchUrl(
-      Uri.parse(kBangumiTokenPageUrl),
-      mode: LaunchMode.externalApplication,
-    );
-    if (!opened && mounted) {
-      setState(() => _error = '没能打开浏览器，请手动访问 $kBangumiTokenPageUrl');
-    }
-  }
-
-  Future<void> _pasteToken() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text?.trim() ?? '';
-    if (text.isEmpty) {
-      setState(() => _error = '剪贴板里没有文本，先在令牌页复制令牌。');
+  Future<void> _login() async {
+    final email = _email.text.trim();
+    final password = _password.text;
+    if (email.isEmpty || password.isEmpty) {
+      setState(() => _error = '先填 Bangumi 邮箱和密码。');
       return;
     }
-    _token.text = text;
-    await _loginWithToken();
+    final app = context.read<AppState>();
+    String? captcha;
+    await _run(() async {
+      while (true) {
+        try {
+          await app.loginWithPassword(
+            email: email,
+            password: password,
+            captcha: captcha,
+          );
+          break;
+        } on BangumiCaptchaRequired catch (error) {
+          if (!mounted) return;
+          final code = await showCaptchaDialog(context, error.imageBytes);
+          if (code == null || code.isEmpty) {
+            throw AuthException('已取消验证码输入。');
+          }
+          captcha = code;
+        }
+      }
+      _password.clear();
+    });
+    if (mounted && _error == null) {
+      _username.text = context.read<AppState>().webSession.username ?? email;
+    }
   }
 
   Future<void> _loginWithToken() async {
-    final token = _token.text.trim();
-    if (token.isEmpty) {
-      setState(() => _error = '先粘贴 Bangumi 个人令牌。');
-      return;
-    }
-    final app = context.read<AppState>();
-    await _run(() async {
-      await app.loginWithToken(token);
-      _token.clear();
-    }, '已登录 Bangumi');
-  }
-
-  Future<void> _loginDesktop() async {
-    if (!_validateClient()) return;
-    final app = context.read<AppState>();
-    await _run(
-      () => app.loginDesktop(
-        clientId: _clientId.text.trim(),
-        clientSecret: _clientSecret.text.trim(),
-      ),
-      '已登录 Bangumi',
+    final token = await showFormSheet<String>(
+      context: context,
+      builder: (sheetContext) => const _TokenSheet(),
     );
-  }
-
-  Future<void> _openAuthorizePage() async {
-    if (_clientId.text.trim().isEmpty) {
-      setState(() => _error = '先填 Client ID，才能拼出授权链接。');
-      return;
-    }
+    if (token == null || token.isEmpty || !mounted) return;
     final app = context.read<AppState>();
-    final uri = Uri.parse(
-      app.auth.buildAuthorizeUrl(
-        clientId: _clientId.text.trim(),
-        redirectUri: kMobileOAuthRedirect,
-        state: 'rankumi-${DateTime.now().millisecondsSinceEpoch}',
-      ),
-    );
-    try {
-      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!opened && mounted) {
-        setState(() => _error = '没能打开浏览器，请手动访问：$uri');
-      }
-    } catch (error) {
-      if (mounted) setState(() => _error = '打开授权页失败：$error');
-    }
-  }
-
-  Future<void> _completeWithCode() async {
-    if (!_validateClient()) return;
-    final code = BangumiAuth.parseCode(_code.text);
-    if (code == null || code.isEmpty) {
-      setState(() => _error = '没能从粘贴内容里认出 code，请粘贴完整的回调 URL。');
-      return;
-    }
-    final app = context.read<AppState>();
-    await _run(
-      () => app.completeOAuth(
-        clientId: _clientId.text.trim(),
-        clientSecret: _clientSecret.text.trim(),
-        code: code,
-        redirectUri: kMobileOAuthRedirect,
-      ),
-      '已登录 Bangumi',
-    );
+    await _run(() => app.loginWithToken(token));
   }
 
   Future<void> _saveUsername() async {
     final app = context.read<AppState>();
     await app.setUsername(_username.text.trim());
-    _toast('用户名已保存');
+    if (mounted) setState(() => _error = null);
   }
 
   Future<void> _logout() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('退出 Bangumi 登录？'),
-        content: const Text('只会清除本机的 token，用户名和 Client 配置会保留。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('退出登录'),
-          ),
-        ],
-      ),
+    final confirmed = await confirmDialog(
+      context,
+      title: '退出 Bangumi 登录？',
+      message: '只会清除本机的 cookie/令牌，不会影响账号本身。',
+      confirm: '退出登录',
+      destructive: true,
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     await context.read<AppState>().logout();
-    _toast('已退出登录');
   }
 
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
-    return Scaffold(
-      appBar: AppBar(title: const Text('设置与登录')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 780),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
-            children: [
-              _accountSection(app),
-              const SizedBox(height: 14),
-              _appearanceSection(app),
-              const SizedBox(height: 14),
-              _aboutSection(app),
-            ],
+    final scheme = context.colorScheme;
+    return PrismScaffold(
+      bar: PreferredSize(
+        preferredSize: const Size.fromHeight(pageToolbarHeight),
+        child: AppBar(
+          leading: IconButton(
+            icon: const GlyphIcon(Glyphs.chevronBack),
+            onPressed: () => Navigator.of(context).pop(),
           ),
+          title: const Text('设置与登录'),
         ),
       ),
-    );
-  }
-
-  // ------------------------------------------------------------ 账号
-
-  Widget _accountSection(AppState app) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final muted = dark ? AppColors.textMuted : Colors.black45;
-    return _Section(
-      title: 'Bangumi 账号',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      body: ListView(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          context.contentTopPadding + 8,
+          16,
+          context.bottomInset + 32,
+        ),
         children: [
-          Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: AppColors.coral.withValues(alpha: 0.14),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  app.isLoggedIn
-                      ? Icons.verified_user_outlined
-                      : Icons.person_outline_rounded,
-                  color: AppColors.coral,
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      app.displayUser,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
+          Surface(
+            color: SurfaceLevel.card.colorOf(scheme),
+            shape: AppShape.xl,
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: scheme.primary.withValues(alpha: 0.12),
+                          shape: BoxShape.circle,
+                        ),
+                        child: GlyphIcon(
+                          app.isLoggedIn ? Glyphs.check : AppGlyphs.person,
+                          size: 22,
+                          color: scheme.primary,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      app.isLoggedIn ? '已登录，可以读取私密收藏' : '未登录；公开收藏仍可用「用户名」导入',
-                      style: TextStyle(fontSize: 11.5, color: muted),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              app.displayUser,
+                              style: AppTextStyle.headline.of(context),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              app.isLoggedIn
+                                  ? '已登录，可以导入私密收藏'
+                                  : '未登录也能用；登录只是为了更方便导入自己的收藏',
+                              style: AppTextStyle.caption1
+                                  .of(context)
+                                  .copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (app.isLoggedIn)
+                        TextButton(
+                          onPressed: _busy ? null : _logout,
+                          child: Text(
+                            '退出',
+                            style: TextStyle(color: scheme.error),
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (_busy) ...[
+                    const SizedBox(height: 12),
+                    const LinearProgressIndicator(),
+                  ],
+                  if (_error != null) ...[
+                    const SizedBox(height: 12),
+                    Surface(
+                      color: scheme.error.withValues(alpha: 0.10),
+                      shape: AppShape.sm,
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Text(
+                          _error!,
+                          style: AppTextStyle.footnote
+                              .of(context)
+                              .copyWith(color: scheme.error),
+                        ),
+                      ),
                     ),
                   ],
-                ),
-              ),
-              if (app.hasOAuthToken)
-                TextButton(
-                  onPressed: _busy ? null : _logout,
-                  child: const Text(
-                    '退出登录',
-                    style: TextStyle(color: Colors.redAccent),
-                  ),
-                ),
-            ],
-          ),
-          if (_busy)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: const LinearProgressIndicator(minHeight: 4),
+                ],
               ),
             ),
-          if (_error != null)
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.only(top: 12),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.redAccent.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: Colors.redAccent.withValues(alpha: 0.35),
-                ),
-              ),
-              child: Text(
-                _error!,
-                style: const TextStyle(fontSize: 12, height: 1.45),
-              ),
-            ),
-          const SizedBox(height: 16),
-          Text(
-            '个人令牌登录（推荐）',
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              color: dark ? AppColors.text : AppColors.textDark,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '不用注册 OAuth 应用，也不用填回调地址：在 Bangumi 令牌页创建一个令牌，'
-            '复制后粘贴到这里即可。令牌和 OAuth 的 access token 等价。',
-            style: TextStyle(fontSize: 11.5, height: 1.5, color: muted),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _token,
-                  obscureText: _obscureToken,
-                  style: const TextStyle(
-                    fontFamily: 'Consolas',
-                    fontSize: 12.5,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: '个人令牌',
-                    hintText: '粘贴 access token',
-                    isDense: true,
-                    suffixIcon: IconButton(
-                      tooltip: _obscureToken ? '显示' : '隐藏',
-                      onPressed: () =>
-                          setState(() => _obscureToken = !_obscureToken),
-                      icon: Icon(
-                        _obscureToken
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                        size: 18,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              FilledButton(
-                onPressed: _busy ? null : _loginWithToken,
-                child: const Text('登录'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton.tonalIcon(
-                onPressed: _busy ? null : _openTokenPage,
-                icon: const Icon(Icons.open_in_new_rounded, size: 17),
-                label: const Text('打开令牌页'),
-              ),
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _pasteToken,
-                icon: const Icon(Icons.content_paste_rounded, size: 17),
-                label: const Text('从剪贴板粘贴并登录'),
-              ),
-              TextButton.icon(
-                onPressed: () => launchUrl(
-                  Uri.parse(kBangumiTokenHowToUrl),
-                  mode: LaunchMode.externalApplication,
-                ),
-                icon: const Icon(Icons.help_outline_rounded, size: 17),
-                label: const Text('怎么获取'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '令牌页需要先在 next.bgm.tv 登录，创建时可以自选有效期。',
-            style: TextStyle(fontSize: 11, height: 1.5, color: muted),
           ),
           const SizedBox(height: 16),
-          Theme(
-            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: const EdgeInsets.only(top: 4),
-              leading: Icon(
-                Icons.settings_suggest_outlined,
-                size: 19,
-                color: muted,
-              ),
-              title: Text(
-                '高级：自建 OAuth 应用',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: dark ? AppColors.text : AppColors.textDark,
+          if (!app.isLoggedIn)
+            generateSection(
+              title: '邮箱密码登录',
+              footer: '密码只用于这次登录，不会保存在本机；登录后只保存 cookie。',
+              items: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                  child: TextField(
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(hintText: 'Bangumi 邮箱'),
+                  ),
                 ),
-              ),
-              subtitle: Text(
-                '想用浏览器回环或自己的应用登录时再配置',
-                style: TextStyle(fontSize: 11, color: muted),
-              ),
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '先到 Bangumi 注册一个应用，把下面两个回调地址都填进应用后台。'
-                      'Secret 只保存在本机凭据存储里。',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        height: 1.5,
-                        color: muted,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+                  child: SecretTextFormField(
+                    controller: _password,
+                    decoration: const InputDecoration(hintText: '密码'),
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) => _login(),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                  child: Row(
+                    children: [
+                      FilledButton(
+                        onPressed: _busy ? null : _login,
+                        child: const Text('登录 Bangumi'),
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _clientId,
-                      decoration: const InputDecoration(
-                        labelText: 'Client ID',
-                        isDense: true,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: _clientSecret,
-                      obscureText: _obscureSecret,
-                      decoration: InputDecoration(
-                        labelText: 'Client Secret',
-                        isDense: true,
-                        suffixIcon: IconButton(
-                          tooltip: _obscureSecret ? '显示' : '隐藏',
-                          onPressed: () =>
-                              setState(() => _obscureSecret = !_obscureSecret),
-                          icon: Icon(
-                            _obscureSecret
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                            size: 18,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    _CodeLine(
-                      label: '桌面回调',
-                      value: app.auth.desktopRedirectUri,
-                    ),
-                    const SizedBox(height: 4),
-                    _CodeLine(label: '移动回调', value: kMobileOAuthRedirect),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: _busy ? null : _saveClient,
-                          icon: const Icon(Icons.save_outlined, size: 17),
-                          label: const Text('保存配置'),
-                        ),
-                        if (isDesktop)
-                          FilledButton.icon(
-                            onPressed: _busy ? null : _loginDesktop,
-                            icon: const Icon(Icons.login_rounded, size: 17),
-                            label: const Text('用浏览器登录'),
-                          )
-                        else
-                          FilledButton.icon(
-                            onPressed: _busy ? null : _openAuthorizePage,
-                            icon: const Icon(
-                              Icons.open_in_browser_rounded,
-                              size: 17,
-                            ),
-                            label: const Text('打开授权页'),
-                          ),
-                        TextButton.icon(
-                          onPressed: () => launchUrl(
-                            Uri.parse(kBangumiAppRegisterUrl),
-                            mode: LaunchMode.externalApplication,
-                          ),
-                          icon: const Icon(
-                            Icons.help_outline_rounded,
-                            size: 17,
-                          ),
-                          label: const Text('怎么注册应用'),
-                        ),
-                      ],
-                    ),
-                    if (isDesktop) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        '登录时会临时监听 127.0.0.1:$kDesktopOAuthPort，'
-                        '授权完成后浏览器会显示「授权完成」。',
-                        style: TextStyle(
-                          fontSize: 11,
-                          height: 1.5,
-                          color: muted,
-                        ),
+                      const SizedBox(width: 10),
+                      TextButton(
+                        onPressed: _busy ? null : _loginWithToken,
+                        child: const Text('用个人令牌'),
                       ),
                     ],
-                    const SizedBox(height: 16),
-                    const Divider(height: 1),
-                    const SizedBox(height: 14),
-                    Text(
-                      '回调失败时，粘贴回调 URL 或 code',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: dark ? AppColors.text : AppColors.textDark,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _code,
-                            decoration: const InputDecoration(
-                              hintText:
-                                  'https://rankumi.app/oauth/callback?code=…',
-                              isDense: true,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton.tonal(
-                          onPressed: _busy ? null : _completeWithCode,
-                          child: const Text('完成登录'),
-                        ),
-                      ],
-                    ),
-                  ],
+                  ),
                 ),
               ],
             ),
+          if (app.isLoggedIn)
+            generateSection(
+              title: '账号',
+              items: [
+                DecorationListItem(
+                  leading: const GlyphIcon(AppGlyphs.lock),
+                  title: const Text('登录状态'),
+                  subtitle: Text(
+                    app.webSession.isLoggedIn ? '邮箱密码登录（cookie 会话）' : '个人令牌',
+                  ),
+                  onPressed: () {},
+                ),
+                DecorationListItem(
+                  leading: const GlyphIcon(AppGlyphs.refresh),
+                  title: const Text('刷新登录状态'),
+                  onPressed: _busy
+                      ? null
+                      : () => _run(() async {
+                          final app = context.read<AppState>();
+                          final ok = await app.webSession.verify();
+                          if (ok == false) await app.logout();
+                        }),
+                ),
+              ],
+            ),
+          const SizedBox(height: 16),
+          generateSection(
+            title: '用户名导入',
+            footer: '公开收藏可以直接按用户名读取；私密收藏需要先登录。',
+            items: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _username,
+                        decoration: const InputDecoration(
+                          hintText: 'Bangumi 用户名，例如 sai',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      onPressed: _saveUsername,
+                      child: const Text('保存'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 16),
-          const Divider(height: 1),
-          const SizedBox(height: 14),
-          Text(
-            '只用用户名（不需要登录）',
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              color: dark ? AppColors.text : AppColors.textDark,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '公开收藏可以直接按用户名读取；私密收藏需要先登录（个人令牌或 OAuth）。',
-            style: TextStyle(fontSize: 11.5, height: 1.5, color: muted),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _username,
-                  decoration: const InputDecoration(
-                    hintText: 'Bangumi 用户名，例如 sai',
-                    isDense: true,
+          generateSection(
+            title: '外观',
+            items: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: SegmentedControl<String>(
+                    segments: const [
+                      ('system', '跟随系统'),
+                      ('light', '浅色'),
+                      ('dark', '深色'),
+                    ],
+                    value: app.themeMode,
+                    onChanged: app.setThemeMode,
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton(onPressed: _saveUsername, child: const Text('保存')),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ------------------------------------------------------------ 外观
-
-  Widget _appearanceSection(AppState app) {
-    return _Section(
-      title: '外观',
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: SegmentedButton<String>(
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(
-              value: 'system',
-              label: Text('跟随系统'),
-              icon: Icon(Icons.brightness_auto_rounded, size: 16),
-            ),
-            ButtonSegment(
-              value: 'light',
-              label: Text('浅色'),
-              icon: Icon(Icons.light_mode_rounded, size: 16),
-            ),
-            ButtonSegment(
-              value: 'dark',
-              label: Text('深色'),
-              icon: Icon(Icons.dark_mode_rounded, size: 16),
-            ),
-          ],
-          selected: {app.themeMode},
-          onSelectionChanged: (values) => app.setThemeMode(values.first),
-        ),
-      ),
-    );
-  }
-
-  // ------------------------------------------------------------ 关于
-
-  Widget _aboutSection(AppState app) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final muted = dark ? AppColors.textMuted : Colors.black45;
-    return _Section(
-      title: '关于',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [AppColors.coral, AppColors.amber],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                alignment: Alignment.center,
-                child: const Text(
-                  '谱',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                    color: Colors.black,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    kAppFullName,
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                  ),
-                  Text(
-                    '版本 $kAppVersion · $platformLabel',
-                    style: TextStyle(fontSize: 11, color: muted),
-                  ),
-                ],
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Text(kSlogan, style: TextStyle(fontSize: 12, color: muted)),
-          const SizedBox(height: 12),
-          if (_dbPath != null) ...[
-            Text(
-              '数据文件',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: muted,
+          const SizedBox(height: 16),
+          generateSection(
+            title: '关于',
+            items: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: scheme.primary,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        '谱',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                          color: scheme.onPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          kAppFullName,
+                          style: AppTextStyle.subheadline.of(
+                            context,
+                            emphasized: true,
+                          ),
+                        ),
+                        Text(
+                          '版本 $kAppVersion',
+                          style: AppTextStyle.caption2
+                              .of(context)
+                              .copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 3),
-            SelectableText(
-              _dbPath!,
-              style: TextStyle(
-                fontSize: 11,
-                height: 1.4,
-                color: dark ? AppColors.textMuted : Colors.black54,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                child: Text(
+                  '$kSlogan 数据保存在本机 SQLite，导出 JSON 可跨设备迁移。',
+                  style: AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: scheme.onSurfaceVariant),
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-          ],
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              TextButton(
+              DecorationListItem(
+                leading: const GlyphIcon(AppGlyphs.link),
+                title: const Text('Bangumi 主页'),
                 onPressed: () => launchUrl(
                   Uri.parse('https://bgm.tv'),
                   mode: LaunchMode.externalApplication,
                 ),
-                child: const Text('Bangumi 主页'),
               ),
-              TextButton(
-                onPressed: () => launchUrl(
-                  Uri.parse(kBangumiAppRegisterUrl),
-                  mode: LaunchMode.externalApplication,
+              if (_dbPath != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                  child: Text(
+                    '数据文件：$_dbPath',
+                    style: AppTextStyle.caption2
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  ),
                 ),
-                child: const Text('开发者应用注册'),
-              ),
             ],
           ),
         ],
@@ -740,72 +429,76 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 }
 
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.child});
-
-  final String title;
-  final Widget child;
+class _TokenSheet extends StatefulWidget {
+  const _TokenSheet();
 
   @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
-      decoration: BoxDecoration(
-        color: dark ? AppColors.inkSurface : Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: dark ? AppColors.inkLine : AppColors.paperLine,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-              color: dark ? AppColors.text : AppColors.textDark,
-            ),
-          ),
-          const SizedBox(height: 12),
-          child,
-        ],
-      ),
-    );
-  }
+  State<_TokenSheet> createState() => _TokenSheetState();
 }
 
-class _CodeLine extends StatelessWidget {
-  const _CodeLine({required this.label, required this.value});
+class _TokenSheetState extends State<_TokenSheet> {
+  final _controller = TextEditingController();
 
-  final String label;
-  final String value;
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final muted = dark ? AppColors.textMuted : Colors.black45;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 62,
-          child: Text(label, style: TextStyle(fontSize: 11, color: muted)),
+    return PrismScaffold(
+      bar: PreferredSize(
+        preferredSize: const Size.fromHeight(sheetToolbarHeight),
+        child: AppBar(
+          toolbarHeight: sheetToolbarHeight,
+          leading: IconButton(
+            icon: const GlyphIcon(Glyphs.close),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          title: const Text('个人令牌登录'),
+          actions: [
+            TextButton(
+              onPressed: () =>
+                  Navigator.of(context).pop(_controller.text.trim()),
+              child: const Text('登录'),
+            ),
+          ],
         ),
-        Expanded(
-          child: SelectableText(
-            value,
-            style: TextStyle(
-              fontSize: 11.5,
-              height: 1.35,
-              fontFamily: 'Consolas',
-              color: dark ? AppColors.text : AppColors.textDark,
+      ),
+      body: ListView(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          context.contentTopPadding,
+          20,
+          context.bottomInset + 24,
+        ),
+        children: [
+          Text(
+            '在 Bangumi 令牌页创建一个令牌，粘贴到这里。令牌和 OAuth access token 等价。',
+            style: AppTextStyle.footnote
+                .of(context)
+                .copyWith(color: context.colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            decoration: const InputDecoration(hintText: '粘贴 access token'),
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => launchUrl(
+                Uri.parse(kBangumiTokenPageUrl),
+                mode: LaunchMode.externalApplication,
+              ),
+              child: const Text('打开令牌页'),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

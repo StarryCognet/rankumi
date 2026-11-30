@@ -1,12 +1,16 @@
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
+import '../../data/cover_cache.dart';
 import '../../core/errors.dart';
 import '../../data/models/anime_ref.dart';
+import '../../data/sources/bangumi_web_session.dart';
 import '../../state/app_state.dart';
-import '../theme.dart';
+import '../glyphs.dart';
 import '../widgets/poster_card.dart';
 import 'settings_page.dart';
 
@@ -22,21 +26,19 @@ class LibraryPage extends StatefulWidget {
   State<LibraryPage> createState() => _LibraryPageState();
 }
 
-class _LibraryPageState extends State<LibraryPage>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabs;
+class _LibraryPageState extends State<LibraryPage> {
   final _selected = <String, AnimeRef>{};
-
   final _username = TextEditingController();
   final _collectionFilter = TextEditingController();
   final _biliFilter = TextEditingController();
   final _search = TextEditingController();
 
-  int? _collectionStatus;
+  int _tab = 0;
+  int _statusIndex = 2; // 0 全部、1 想看、2 看过、3 在看、4 搁置、5 抛弃
+
   List<AnimeRef> _collectionItems = [];
   bool _collectionLoading = false;
   bool _collectionLoaded = false;
-  bool _collectionNeedsLogin = false;
   String? _collectionError;
   String? _collectionProgress;
 
@@ -51,13 +53,22 @@ class _LibraryPageState extends State<LibraryPage>
   bool _searchDone = false;
   String? _searchError;
 
+  static const _statusLabels = ['全部', '想看', '看过', '在看', '搁置', '抛弃'];
+  static const _webStatuses = <String?>[
+    null,
+    BangumiWebStatus.wish,
+    BangumiWebStatus.collect,
+    BangumiWebStatus.doing,
+    BangumiWebStatus.onHold,
+    BangumiWebStatus.dropped,
+  ];
+
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 3, vsync: this);
     final app = context.read<AppState>();
-    _username.text = app.username ?? '';
-    if (_username.text.isNotEmpty) {
+    _username.text = app.webSession.username ?? app.username ?? '';
+    if (app.webSession.isLoggedIn) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _loadCollections();
       });
@@ -66,7 +77,6 @@ class _LibraryPageState extends State<LibraryPage>
 
   @override
   void dispose() {
-    _tabs.dispose();
     _username.dispose();
     _collectionFilter.dispose();
     _biliFilter.dispose();
@@ -77,50 +87,61 @@ class _LibraryPageState extends State<LibraryPage>
   // ------------------------------------------------------------ 数据加载
 
   Future<void> _loadCollections() async {
+    final app = context.read<AppState>();
+    final loggedIn = app.webSession.isLoggedIn;
     final username = _username.text.trim();
-    if (username.isEmpty) {
-      setState(() => _collectionError = '先填一个 Bangumi 用户名。');
+    if (!loggedIn && username.isEmpty) {
+      setState(() => _collectionError = '先填一个 Bangumi 用户名，或先登录。');
       return;
     }
-    final app = context.read<AppState>();
     setState(() {
       _collectionLoading = true;
       _collectionLoaded = false;
       _collectionError = null;
-      _collectionNeedsLogin = false;
       _collectionProgress = null;
       _collectionItems = [];
     });
     try {
-      final items = await app.bangumi.getAllCollections(
-        username,
-        type: _collectionStatus,
-        onProgress: (loaded, total) {
-          if (!mounted) return;
-          setState(() {
-            _collectionProgress = total > 0 ? '$loaded / $total' : '$loaded';
-          });
-        },
-      );
+      final List<AnimeRef> items;
+      if (loggedIn) {
+        items = await app.webSession.fetchCollections(
+          status: _webStatuses[_statusIndex],
+          onProgress: (loaded, current) {
+            if (!mounted) return;
+            final label = current == null
+                ? ''
+                : '（${BangumiWebStatus.labels[current] ?? ''}）';
+            setState(() => _collectionProgress = '已加载 $loaded 部$label');
+          },
+        );
+      } else {
+        items = await app.bangumi.getAllCollections(
+          username,
+          type: _statusIndex == 0 ? null : _statusIndex,
+          onProgress: (loaded, total) {
+            if (!mounted) return;
+            setState(() {
+              _collectionProgress = total > 0 ? '$loaded / $total' : '$loaded';
+            });
+          },
+        );
+        if (username != app.username) await app.setUsername(username);
+      }
       if (!mounted) return;
       setState(() {
         _collectionItems = items;
         _collectionLoaded = true;
       });
-      if (username != app.username) {
-        await app.setUsername(username);
-      }
+    } on AuthException catch (error) {
+      if (mounted) setState(() => _collectionError = error.message);
     } on ApiException catch (error) {
       if (!mounted) return;
-      final needsLogin = error.statusCode == 401;
-      final hint = needsLogin ? '\n私密收藏需要登录 Bangumi：点下面「去登录」走一遍 OAuth。' : '';
-      setState(() {
-        _collectionNeedsLogin = needsLogin;
-        _collectionError = '${error.message}$hint';
-      });
+      final hint = error.statusCode == 401
+          ? '\n私密收藏需要登录：点右上角「账号设置」用邮箱密码登录。'
+          : '';
+      setState(() => _collectionError = '${error.message}$hint');
     } catch (error) {
-      if (!mounted) return;
-      setState(() => _collectionError = '加载收藏失败：$error');
+      if (mounted) setState(() => _collectionError = '加载收藏失败：$error');
     } finally {
       if (mounted) {
         setState(() {
@@ -195,9 +216,14 @@ class _LibraryPageState extends State<LibraryPage>
   }
 
   Future<void> _openSettings() async {
-    await Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const SettingsPage()));
-    if (mounted) setState(() {});
+    await BaseNavigator.push<void>(context, const SettingsPage());
+    if (!mounted) return;
+    setState(() {});
+    final app = context.read<AppState>();
+    if (app.webSession.isLoggedIn) {
+      _username.text = app.webSession.username ?? _username.text;
+      await _loadCollections();
+    }
   }
 
   // ------------------------------------------------------------ 选择逻辑
@@ -254,123 +280,163 @@ class _LibraryPageState extends State<LibraryPage>
     }).toList();
   }
 
+  void _setStatus(int index) {
+    if (_statusIndex == index) return;
+    setState(() => _statusIndex = index);
+    final app = context.read<AppState>();
+    if (app.webSession.isLoggedIn || _username.text.trim().isNotEmpty) {
+      _loadCollections();
+    }
+  }
+
   // ------------------------------------------------------------ 页面
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('添加番剧'),
-        bottom: TabBar(
-          controller: _tabs,
-          indicatorColor: AppColors.coral,
-          labelColor: AppColors.coral,
-          unselectedLabelColor: dark ? AppColors.textMuted : Colors.black54,
-          tabs: const [
-            Tab(text: 'Bangumi 收藏'),
-            Tab(text: 'B 站番剧'),
-            Tab(text: 'Bangumi 搜索'),
+    final app = context.watch<AppState>();
+    final scheme = context.colorScheme;
+    return PrismScaffold(
+      bar: PreferredSize(
+        preferredSize: const Size.fromHeight(pageToolbarHeight),
+        child: AppBar(
+          leading: IconButton(
+            icon: const GlyphIcon(Glyphs.chevronBack),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          title: const Text('添加番剧'),
+          actions: [
+            IconButton(
+              tooltip: '账号设置',
+              icon: const GlyphIcon(AppGlyphs.person),
+              onPressed: _openSettings,
+            ),
           ],
         ),
       ),
+      foot: _selected.isEmpty
+          ? null
+          : Surface(
+              color: SurfaceLevel.floatingOf(scheme).colorOf(scheme),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  10,
+                  20,
+                  10 + context.bottomInset,
+                ),
+                child: Row(
+                  children: [
+                    Text(
+                      '已选 ${_selected.length} 部',
+                      style: AppTextStyle.subheadline.of(
+                        context,
+                        emphasized: true,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton(
+                      onPressed: () => setState(_selected.clear),
+                      child: const Text('清空'),
+                    ),
+                    const Spacer(),
+                    FilledButton.icon(
+                      onPressed: () =>
+                          Navigator.of(context).pop(_selected.values.toList()),
+                      icon: const GlyphIcon(AppGlyphs.add, size: 17),
+                      label: const Text('加入谱'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
       body: Column(
         children: [
-          Expanded(
-            child: TabBarView(
-              controller: _tabs,
-              children: [
-                _collectionsTab(context),
-                _biliTab(context),
-                _searchTab(context),
-              ],
+          SizedBox(height: context.contentTopPadding),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: SegmentedControl<int>(
+              segments: const [(0, 'Bangumi 收藏'), (1, 'B 站番剧'), (2, '搜索')],
+              value: _tab,
+              onChanged: (value) => setState(() => _tab = value),
             ),
           ),
-          _bottomBar(context),
+          Expanded(
+            child: switch (_tab) {
+              0 => _collectionsTab(app),
+              1 => _biliTab(),
+              _ => _searchTab(),
+            },
+          ),
         ],
       ),
     );
   }
 
-  Widget _bottomBar(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      decoration: BoxDecoration(
-        color: dark ? AppColors.inkSurface : Colors.white,
-        border: Border(
-          top: BorderSide(
-            color: dark ? AppColors.inkLine : AppColors.paperLine,
-          ),
-        ),
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: SafeArea(
-        top: false,
-        child: Row(
-          children: [
-            Text(
-              '已选 ${_selected.length} 部',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: dark ? AppColors.text : AppColors.textDark,
-              ),
-            ),
-            if (_selected.isNotEmpty)
-              TextButton(
-                onPressed: () => setState(_selected.clear),
-                child: const Text('清空'),
-              ),
-            const Spacer(),
-            FilledButton.icon(
-              onPressed: _selected.isEmpty
-                  ? null
-                  : () => Navigator.of(context).pop(_selected.values.toList()),
-              icon: const Icon(Icons.playlist_add_rounded, size: 18),
-              label: const Text('加入谱'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ------------------------------------------------------------ Bangumi 收藏
-
-  Widget _collectionsTab(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+  Widget _collectionsTab(AppState app) {
+    final scheme = context.colorScheme;
+    final loggedIn = app.webSession.isLoggedIn;
     final visible = _filter(_collectionItems, _collectionFilter.text);
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
           child: Column(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _username,
-                      decoration: const InputDecoration(
-                        labelText: 'Bangumi 用户名',
-                        hintText: '例如 sai',
-                        isDense: true,
-                        prefixIcon: Icon(
-                          Icons.person_outline_rounded,
-                          size: 18,
-                        ),
+              if (loggedIn)
+                Row(
+                  children: [
+                    const GlyphIcon(
+                      Glyphs.check,
+                      size: 16,
+                      color: Color(0xFF34C759),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '已登录：${app.webSession.username ?? app.displayUser}',
+                        style: AppTextStyle.footnote
+                            .of(context)
+                            .copyWith(color: scheme.onSurfaceVariant),
                       ),
-                      textInputAction: TextInputAction.search,
-                      onSubmitted: (_) => _loadCollections(),
+                    ),
+                    TextButton(
+                      onPressed: _openSettings,
+                      child: const Text('账号设置'),
+                    ),
+                  ],
+                )
+              else ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _username,
+                        decoration: const InputDecoration(
+                          hintText: 'Bangumi 用户名，例如 sai',
+                        ),
+                        onSubmitted: (_) => _loadCollections(),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton(
+                      onPressed: _openSettings,
+                      child: const Text('登录'),
+                    ),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '未登录也能用：公开收藏按用户名读取；登录后可导入私密收藏。',
+                      style: AppTextStyle.caption2
+                          .of(context)
+                          .copyWith(color: scheme.onSurfaceVariant),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: _collectionLoading ? null : _loadCollections,
-                    child: Text(_collectionLoading ? '加载中…' : '加载收藏'),
-                  ),
-                ],
-              ),
+                ),
+              ],
               const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerLeft,
@@ -378,16 +444,11 @@ class _LibraryPageState extends State<LibraryPage>
                   spacing: 6,
                   runSpacing: 4,
                   children: [
-                    _StatusChip(
-                      label: '全部',
-                      selected: _collectionStatus == null,
-                      onTap: () => _setStatus(null),
-                    ),
-                    for (final entry in kBangumiCollectionTypes.entries)
-                      _StatusChip(
-                        label: entry.value,
-                        selected: _collectionStatus == entry.key,
-                        onTap: () => _setStatus(entry.key),
+                    for (var i = 0; i < _statusLabels.length; i++)
+                      Chip(
+                        label: _statusLabels[i],
+                        selected: _statusIndex == i,
+                        onPressed: () => _setStatus(i),
                       ),
                   ],
                 ),
@@ -396,13 +457,9 @@ class _LibraryPageState extends State<LibraryPage>
               Row(
                 children: [
                   Expanded(
-                    child: TextField(
+                    child: SearchField(
                       controller: _collectionFilter,
-                      decoration: const InputDecoration(
-                        hintText: '在已加载的收藏里过滤标题',
-                        isDense: true,
-                        prefixIcon: Icon(Icons.search_rounded, size: 18),
-                      ),
+                      hintText: '在已加载的收藏里过滤标题',
                       onChanged: (_) => setState(() {}),
                     ),
                   ),
@@ -413,27 +470,21 @@ class _LibraryPageState extends State<LibraryPage>
                         : () => _selectAll(visible),
                     child: const Text('全选'),
                   ),
+                  const SizedBox(width: 4),
+                  FilledButton(
+                    onPressed: _collectionLoading ? null : _loadCollections,
+                    child: Text(_collectionLoading ? '加载中…' : '加载收藏'),
+                  ),
                 ],
               ),
               if (_collectionLoading && _collectionProgress != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: Row(
-                    children: [
-                      const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '已加载 $_collectionProgress 部…',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: dark ? AppColors.textMuted : Colors.black45,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    '已加载 $_collectionProgress',
+                    style: AppTextStyle.caption2
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
                   ),
                 ),
             ],
@@ -443,40 +494,36 @@ class _LibraryPageState extends State<LibraryPage>
           _ErrorBox(
             message: _collectionError!,
             onRetry: _loadCollections,
-            onLogin: _collectionNeedsLogin ? _openSettings : null,
+            onLogin: _openSettings,
           ),
         Expanded(
           child: _collectionLoading && _collectionItems.isEmpty
-              ? const _LoadingHint(text: '正在拉取 Bangumi 收藏…')
+              ? _Loading(text: '正在拉取 Bangumi 收藏…')
               : !_collectionLoaded
-              ? _EmptyHint(
-                  icon: Icons.cloud_download_outlined,
-                  title: '从 Bangumi 收藏导入',
-                  text:
+              ? NullStatus(
+                  label: '从 Bangumi 收藏导入',
+                  description:
                       '填用户名后点「加载收藏」。公开收藏不需要登录；'
-                      '私密收藏要先在设置里完成 OAuth。',
-                  action: _username.text.trim().isEmpty
-                      ? null
-                      : FilledButton.tonal(
-                          onPressed: _loadCollections,
-                          child: const Text('加载收藏'),
-                        ),
+                      '私密收藏要先登录。',
+                  illustration: Illustration.search,
+                  action: FilledButton(
+                    onPressed: _loadCollections,
+                    child: const Text('加载收藏'),
+                  ),
                 )
               : visible.isEmpty
-              ? _EmptyHint(
-                  icon: _collectionItems.isEmpty
-                      ? Icons.inbox_outlined
-                      : Icons.search_off_rounded,
-                  title: _collectionItems.isEmpty ? '这个账号没有动画收藏' : '没有匹配的标题',
-                  text: _collectionItems.isEmpty
-                      ? '换个状态筛选，或在「Bangumi 搜索」里手动添加。'
+              ? NullStatus(
+                  label: _collectionItems.isEmpty ? '这个账号没有动画收藏' : '没有匹配的标题',
+                  description: _collectionItems.isEmpty
+                      ? '换个状态筛选，或去「搜索」里手动添加。'
                       : '清空过滤词试试。',
+                  illustration: Illustration.search,
                 )
               : _grid(
                   visible,
-                  footer: _loadedCountFooter(
-                    total: _collectionItems.length,
-                    shown: visible.length,
+                  footer: _countFooter(
+                    '共 ${_collectionItems.length} 部'
+                    '${visible.length == _collectionItems.length ? '' : '，匹配 ${visible.length} 部'}',
                   ),
                 ),
         ),
@@ -484,33 +531,21 @@ class _LibraryPageState extends State<LibraryPage>
     );
   }
 
-  void _setStatus(int? status) {
-    if (_collectionStatus == status) return;
-    setState(() => _collectionStatus = status);
-    if (_username.text.trim().isNotEmpty) _loadCollections();
-  }
-
-  // ------------------------------------------------------------ B 站索引
-
-  Widget _biliTab(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+  Widget _biliTab() {
+    final scheme = context.colorScheme;
     final visible = _filter(_biliItems, _biliFilter.text);
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
           child: Column(
             children: [
               Row(
                 children: [
                   Expanded(
-                    child: TextField(
+                    child: SearchField(
                       controller: _biliFilter,
-                      decoration: const InputDecoration(
-                        hintText: '在已加载的番剧里过滤标题',
-                        isDense: true,
-                        prefixIcon: Icon(Icons.search_rounded, size: 18),
-                      ),
+                      hintText: '在已加载的番剧里过滤标题',
                       onChanged: (_) => setState(() {}),
                     ),
                   ),
@@ -522,9 +557,10 @@ class _LibraryPageState extends State<LibraryPage>
                     child: const Text('全选'),
                   ),
                   const SizedBox(width: 4),
-                  FilledButton.tonal(
+                  TonalButton(
+                    glyph: AppGlyphs.refresh,
+                    label: _biliItems.isEmpty ? '加载索引' : '重新加载',
                     onPressed: _biliLoading ? null : () => _loadBili(),
-                    child: Text(_biliItems.isEmpty ? '加载索引' : '重新加载'),
                   ),
                 ],
               ),
@@ -532,20 +568,18 @@ class _LibraryPageState extends State<LibraryPage>
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    Icons.info_outline_rounded,
+                  GlyphIcon(
+                    AppGlyphs.star,
                     size: 14,
-                    color: dark ? AppColors.textMuted : Colors.black38,
+                    color: scheme.onSurfaceVariant,
                   ),
                   const SizedBox(width: 5),
                   Expanded(
                     child: Text(
                       'B 站索引接口已不支持按年份/地区筛选，这里先加载榜单再本地过滤，每次 24 部。',
-                      style: TextStyle(
-                        fontSize: 11,
-                        height: 1.4,
-                        color: dark ? AppColors.textMuted : Colors.black38,
-                      ),
+                      style: AppTextStyle.caption2
+                          .of(context)
+                          .copyWith(color: scheme.onSurfaceVariant),
                     ),
                   ),
                 ],
@@ -557,57 +591,49 @@ class _LibraryPageState extends State<LibraryPage>
           _ErrorBox(message: _biliError!, onRetry: () => _loadBili()),
         Expanded(
           child: _biliLoading && _biliItems.isEmpty
-              ? const _LoadingHint(text: '正在加载 B 站番剧索引…')
+              ? _Loading(text: '正在加载 B 站番剧索引…')
               : _biliItems.isEmpty
-              ? _EmptyHint(
-                  icon: Icons.live_tv_outlined,
-                  title: 'B 站番剧索引',
-                  text: '点「加载索引」浏览热门番剧，加载后可以本地过滤标题。',
-                  action: FilledButton.tonal(
+              ? NullStatus(
+                  label: 'B 站番剧索引',
+                  description: '点「加载索引」浏览热门番剧，加载后可以本地过滤标题。',
+                  illustration: Illustration.search,
+                  action: FilledButton(
                     onPressed: () => _loadBili(),
                     child: const Text('加载索引'),
                   ),
                 )
               : visible.isEmpty
-              ? const _EmptyHint(
-                  icon: Icons.search_off_rounded,
-                  title: '没有匹配的标题',
-                  text: '清空过滤词试试。',
+              ? const NullStatus(
+                  label: '没有匹配的标题',
+                  description: '清空过滤词试试。',
+                  illustration: Illustration.search,
                 )
               : _grid(
                   visible,
-                  footer: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                    child: Row(
-                      children: [
+                  footer: Row(
+                    children: [
+                      Text(
+                        '已加载 ${_biliItems.length} 部',
+                        style: AppTextStyle.caption2
+                            .of(context)
+                            .copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                      const Spacer(),
+                      if (_biliHasNext)
+                        OutlinedButton(
+                          onPressed: _biliLoading
+                              ? null
+                              : () => _loadBili(next: true),
+                          child: Text(_biliLoading ? '加载中…' : '加载更多'),
+                        )
+                      else
                         Text(
-                          '已加载 ${_biliItems.length} 部'
-                          '${visible.length == _biliItems.length ? '' : '，匹配 ${visible.length} 部'}',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: dark ? AppColors.textMuted : Colors.black45,
-                          ),
+                          '没有更多了',
+                          style: AppTextStyle.caption2
+                              .of(context)
+                              .copyWith(color: scheme.onSurfaceVariant),
                         ),
-                        const Spacer(),
-                        if (_biliHasNext)
-                          OutlinedButton(
-                            onPressed: _biliLoading
-                                ? null
-                                : () => _loadBili(next: true),
-                            child: Text(_biliLoading ? '加载中…' : '加载更多'),
-                          )
-                        else
-                          Text(
-                            '没有更多了',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: dark
-                                  ? AppColors.textMuted
-                                  : Colors.black38,
-                            ),
-                          ),
-                      ],
-                    ),
+                    ],
                   ),
                 ),
         ),
@@ -615,26 +641,19 @@ class _LibraryPageState extends State<LibraryPage>
     );
   }
 
-  // ------------------------------------------------------------ Bangumi 搜索
-
-  Widget _searchTab(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+  Widget _searchTab() {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
           child: Row(
             children: [
               Expanded(
-                child: TextField(
+                child: SearchField(
                   controller: _search,
-                  decoration: const InputDecoration(
-                    hintText: '输入番名，例如 星际牛仔',
-                    isDense: true,
-                    prefixIcon: Icon(Icons.search_rounded, size: 18),
-                  ),
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _searchBangumi(),
+                  hintText: '输入番名，例如 星际牛仔',
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: _searchBangumi,
                 ),
               ),
               const SizedBox(width: 8),
@@ -649,58 +668,48 @@ class _LibraryPageState extends State<LibraryPage>
           _ErrorBox(message: _searchError!, onRetry: _searchBangumi),
         Expanded(
           child: _searchLoading
-              ? const _LoadingHint(text: '正在搜索 Bangumi…')
+              ? _Loading(text: '正在搜索 Bangumi…')
               : !_searchDone
-              ? _EmptyHint(
-                  icon: Icons.manage_search_rounded,
-                  title: '直接搜番添加',
-                  text: '搜到的条目不需要加载整个收藏，选中后一起加入谱。',
-                  action: _search.text.trim().isEmpty
-                      ? null
-                      : FilledButton.tonal(
-                          onPressed: _searchBangumi,
-                          child: const Text('搜索'),
-                        ),
+              ? const NullStatus(
+                  label: '直接搜番添加',
+                  description: '搜到的条目不需要加载整个收藏，选中后一起加入谱。',
+                  illustration: Illustration.search,
                 )
               : _searchItems.isEmpty
-              ? _EmptyHint(
-                  icon: Icons.search_off_rounded,
-                  title: '没有搜到',
-                  text: '换个关键词，或用日文原名再试一次。',
+              ? const NullStatus(
+                  label: '没有搜到',
+                  description: '换个关键词，或用日文原名再试一次。',
+                  illustration: Illustration.search,
                 )
               : _grid(
                   _searchItems,
-                  footer: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                    child: Text(
-                      '共找到 ${_searchItems.length} 部',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: dark ? AppColors.textMuted : Colors.black45,
-                      ),
-                    ),
-                  ),
+                  footer: _countFooter('共找到 ${_searchItems.length} 部'),
                 ),
         ),
       ],
     );
   }
 
-  // ------------------------------------------------------------ 通用部件
-
   Widget _grid(List<AnimeRef> items, {Widget? footer}) {
-    return CustomScrollView(
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-          sliver: SliverGrid(
+    final scheme = context.colorScheme;
+    return Column(
+      children: [
+        Expanded(
+          child: GridView.builder(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              4,
+              16,
+              footer == null ? context.bottomInset + 24 : 8,
+            ),
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 168,
               mainAxisSpacing: 14,
               crossAxisSpacing: 12,
               childAspectRatio: 0.56,
             ),
-            delegate: SliverChildBuilderDelegate((context, index) {
+            itemCount: items.length,
+            itemBuilder: (context, index) {
               final ref = items[index];
               return _LibraryCard(
                 ref: ref,
@@ -708,73 +717,24 @@ class _LibraryPageState extends State<LibraryPage>
                 exists: _exists(ref),
                 onTap: () => _toggle(ref),
               );
-            }, childCount: items.length),
+            },
           ),
         ),
-        if (footer != null) SliverToBoxAdapter(child: footer),
-        const SliverToBoxAdapter(child: SizedBox(height: 20)),
+        if (footer != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: DefaultTextStyle(
+              style: AppTextStyle.caption2
+                  .of(context)
+                  .copyWith(color: scheme.onSurfaceVariant),
+              child: footer,
+            ),
+          ),
       ],
     );
   }
 
-  Widget _loadedCountFooter({required int total, required int shown}) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      child: Text(
-        '共 $total 部${shown == total ? '' : '，匹配 $shown 部'}',
-        style: TextStyle(
-          fontSize: 11.5,
-          color: dark ? AppColors.textMuted : Colors.black45,
-        ),
-      ),
-    );
-  }
-}
-
-class _StatusChip extends StatelessWidget {
-  const _StatusChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(9),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected
-              ? AppColors.coral.withValues(alpha: 0.16)
-              : (dark ? AppColors.inkSurfaceAlt : Colors.white),
-          borderRadius: BorderRadius.circular(9),
-          border: Border.all(
-            color: selected
-                ? AppColors.coral.withValues(alpha: 0.6)
-                : (dark ? AppColors.inkLine : AppColors.paperLine),
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected
-                ? AppColors.coral
-                : (dark ? AppColors.textMuted : Colors.black54),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _countFooter(String text) => Text(text);
 }
 
 class _LibraryCard extends StatelessWidget {
@@ -792,17 +752,16 @@ class _LibraryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final muted = dark ? AppColors.textMuted : Colors.black45;
+    final scheme = context.colorScheme;
     final score = ref.bangumiScore ?? ref.bilibiliScore;
     final source = switch (ref.source) {
       'bangumi' => 'Bangumi',
       'bilibili' => 'B站',
       _ => '手动',
     };
-    return InkWell(
+    return PressRegion(
       onTap: exists ? null : onTap,
-      borderRadius: BorderRadius.circular(12),
+      shape: AppShape.sm,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -815,12 +774,12 @@ class _LibraryCard extends StatelessWidget {
                   _LibraryCover(ref: ref),
                   if (exists)
                     Container(
-                      color: Colors.black.withValues(alpha: 0.62),
+                      color: const Color(0x99000000),
                       alignment: Alignment.center,
                       child: const Text(
                         '已在谱里',
                         style: TextStyle(
-                          color: Colors.white70,
+                          color: Color(0xB3FFFFFF),
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
@@ -830,30 +789,18 @@ class _LibraryCard extends StatelessWidget {
                     if (selected)
                       Container(
                         decoration: BoxDecoration(
-                          border: Border.all(
-                            color: AppColors.coral,
-                            width: 2.5,
-                          ),
+                          border: Border.all(color: scheme.primary, width: 2.5),
                           borderRadius: BorderRadius.circular(10),
-                          color: AppColors.coral.withValues(alpha: 0.12),
+                          color: scheme.primary.withValues(alpha: 0.12),
                         ),
                       ),
                     Positioned(
                       right: 6,
                       top: 6,
-                      child: Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: selected ? AppColors.coral : Colors.black45,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white70, width: 1.5),
-                        ),
-                        child: Icon(
-                          selected ? Icons.check_rounded : Icons.add_rounded,
-                          size: 15,
-                          color: Colors.white,
-                        ),
+                      child: Checkbox(
+                        isCircle: true,
+                        value: selected,
+                        onChanged: (_) => onTap(),
                       ),
                     ),
                   ],
@@ -866,21 +813,21 @@ class _LibraryCard extends StatelessWidget {
             ref.displayTitle,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.25,
-              fontWeight: FontWeight.w600,
-              color: exists
-                  ? muted
-                  : (dark ? AppColors.text : AppColors.textDark),
-            ),
+            style: AppTextStyle.caption1
+                .of(context)
+                .copyWith(
+                  height: 1.25,
+                  color: exists ? scheme.onSurfaceVariant : scheme.onSurface,
+                ),
           ),
           const SizedBox(height: 2),
           Text(
             score == null ? source : '$source · ${score.toStringAsFixed(1)}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 10.5, color: muted),
+            style: AppTextStyle.caption2
+                .of(context)
+                .copyWith(color: scheme.onSurfaceVariant),
           ),
         ],
       ),
@@ -900,13 +847,13 @@ class _LibraryCover extends StatelessWidget {
       return CoverPlaceholder(title: ref.displayTitle);
     }
     return CachedNetworkImage(
+      cacheManager: rankumiCacheManager,
       imageUrl: url,
       fit: BoxFit.cover,
       httpHeaders: const {
         'User-Agent': kUserAgent,
         'Referer': kBilibiliReferer,
       },
-      fadeInDuration: const Duration(milliseconds: 120),
       placeholder: (_, _) => CoverPlaceholder(title: ref.displayTitle),
       errorWidget: (_, _, _) => CoverPlaceholder(title: ref.displayTitle),
     );
@@ -922,117 +869,61 @@ class _ErrorBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final needsLogin = onLogin != null;
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-      decoration: BoxDecoration(
-        color: Colors.redAccent.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.redAccent.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(
-            Icons.error_outline_rounded,
-            size: 17,
-            color: Colors.redAccent,
+    final scheme = context.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+      child: Surface(
+        color: scheme.error.withValues(alpha: 0.10),
+        shape: AppShape.md,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              GlyphIcon(Glyphs.close, size: 16, color: scheme.error),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  message,
+                  style: AppTextStyle.footnote
+                      .of(context)
+                      .copyWith(color: scheme.error),
+                ),
+              ),
+              if (onLogin != null)
+                TextButton(onPressed: onLogin, child: const Text('去登录')),
+              if (onRetry != null)
+                TextButton(onPressed: onRetry, child: const Text('重试')),
+            ],
           ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: const TextStyle(fontSize: 12, height: 1.45),
-            ),
-          ),
-          if (needsLogin)
-            TextButton(onPressed: onLogin, child: const Text('去登录')),
-          if (onRetry != null)
-            TextButton(onPressed: onRetry, child: const Text('重试')),
-        ],
-      ),
-    );
-  }
-}
-
-class _LoadingHint extends StatelessWidget {
-  const _LoadingHint({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(
-            width: 26,
-            height: 26,
-            child: CircularProgressIndicator(strokeWidth: 2.5),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 12.5,
-              color: dark ? AppColors.textMuted : Colors.black45,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _EmptyHint extends StatelessWidget {
-  const _EmptyHint({
-    required this.icon,
-    required this.title,
-    required this.text,
-    this.action,
-  });
+class _Loading extends StatelessWidget {
+  const _Loading({required this.text});
 
-  final IconData icon;
-  final String title;
   final String text;
-  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = context.colorScheme;
     return Center(
-      child: SingleChildScrollView(
+      child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              size: 40,
-              color: dark ? AppColors.textMuted : Colors.black26,
-            ),
+            SizedBox(width: 220, child: const LinearProgressIndicator()),
             const SizedBox(height: 12),
             Text(
-              title,
-              style: const TextStyle(
-                fontSize: 15.5,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
               text,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12.5,
-                height: 1.5,
-                color: dark ? AppColors.textMuted : Colors.black45,
-              ),
+              style: AppTextStyle.footnote
+                  .of(context)
+                  .copyWith(color: scheme.onSurfaceVariant),
             ),
-            if (action != null) ...[const SizedBox(height: 14), action!],
           ],
         ),
       ),

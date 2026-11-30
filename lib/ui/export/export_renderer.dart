@@ -1,11 +1,10 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/painting.dart';
 
 import '../../core/constants.dart';
 import '../../data/models/board.dart';
-import '../theme.dart';
 import 'board_layout.dart';
 
 /// 用 Canvas + TextPainter 把版式画成位图。不依赖任何 Widget 树，

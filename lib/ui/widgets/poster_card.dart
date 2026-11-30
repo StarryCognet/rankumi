@@ -1,7 +1,9 @@
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/constants.dart';
+import '../../data/cover_cache.dart';
 import '../../data/models/anime_ref.dart';
 import '../theme.dart';
 
@@ -28,79 +30,75 @@ class PosterCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = context.colorScheme;
     final coverHeight = width * 1.42;
     final score = ref.bangumiScore ?? ref.bilibiliScore;
     return SizedBox(
       width: width,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: SizedBox(
-                  width: width,
-                  height: coverHeight,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      _Cover(ref: ref),
-                      if (rank != null)
-                        Positioned(
-                          left: 6,
-                          top: 6,
-                          child: _Badge(
-                            text: '$rank',
-                            color: rank! <= 3
-                                ? AppColors.coral
-                                : Colors.black.withValues(alpha: 0.62),
-                          ),
+      child: PressRegion(
+        onTap: onTap,
+        shape: AppShape.md,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: SizedBox(
+                width: width,
+                height: coverHeight,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _Cover(ref: ref),
+                    if (rank != null)
+                      Positioned(
+                        left: 6,
+                        top: 6,
+                        child: _Badge(
+                          text: '$rank',
+                          color: rank! <= 3
+                              ? scheme.primary
+                              : const Color(0xCC101114),
+                          foreground: rank! <= 3
+                              ? scheme.onPrimary
+                              : const Color(0xFFFFFFFF),
                         ),
-                      if (rate != null && rate! > 0)
-                        Positioned(
-                          right: 6,
-                          bottom: 6,
-                          child: _Badge(
-                            text: '$rate',
-                            color: AppColors.amber,
-                            foreground: Colors.black,
-                          ),
+                      ),
+                    if (rate != null && rate! > 0)
+                      Positioned(
+                        right: 6,
+                        bottom: 6,
+                        child: _Badge(
+                          text: '$rate',
+                          color: kBrandAmber,
+                          foreground: const Color(0xFF1B1C1F),
                         ),
-                      if (trailing != null)
-                        Positioned(right: 4, top: 4, child: trailing!),
-                    ],
-                  ),
+                      ),
+                    if (trailing != null)
+                      Positioned(right: 4, top: 4, child: trailing!),
+                  ],
                 ),
               ),
-              const SizedBox(height: 6),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              ref.displayTitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyle.caption1
+                  .of(context)
+                  .copyWith(height: 1.25, color: scheme.onSurface),
+            ),
+            if (showScore && score != null) ...[
+              const SizedBox(height: 2),
               Text(
-                ref.displayTitle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  height: 1.25,
-                  fontWeight: FontWeight.w600,
-                  color: dark ? AppColors.text : AppColors.textDark,
-                ),
+                '${score.toStringAsFixed(1)} 分',
+                style: AppTextStyle.caption2
+                    .of(context)
+                    .copyWith(color: scheme.onSurfaceVariant),
               ),
-              if (showScore && score != null) ...[
-                const SizedBox(height: 2),
-                Text(
-                  '${score.toStringAsFixed(1)} 分',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: dark ? AppColors.textMuted : Colors.black45,
-                  ),
-                ),
-              ],
             ],
-          ),
+          ],
         ),
       ),
     );
@@ -114,27 +112,11 @@ class _Cover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final placeholder = Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF2A2030), Color(0xFF3B2620)],
-        ),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        ref.displayTitle.characters.first,
-        style: const TextStyle(
-          fontSize: 30,
-          fontWeight: FontWeight.w800,
-          color: Colors.white24,
-        ),
-      ),
-    );
+    final placeholder = CoverPlaceholder(title: ref.displayTitle);
     final url = ref.coverUrl;
     if (url == null || url.isEmpty) return placeholder;
     return CachedNetworkImage(
+      cacheManager: rankumiCacheManager,
       imageUrl: url,
       fit: BoxFit.cover,
       httpHeaders: const {
@@ -152,7 +134,7 @@ class _Badge extends StatelessWidget {
   const _Badge({
     required this.text,
     required this.color,
-    this.foreground = Colors.white,
+    required this.foreground,
   });
 
   final String text;
@@ -165,7 +147,7 @@ class _Badge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: color,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(7),
       ),
       child: Text(
         text,
@@ -197,11 +179,11 @@ class CoverPlaceholder extends StatelessWidget {
       ),
       alignment: Alignment.center,
       child: Text(
-        title.isEmpty ? '番' : title.characters.first,
+        title.isEmpty ? '番' : String.fromCharCode(title.runes.first),
         style: const TextStyle(
           fontSize: 28,
           fontWeight: FontWeight.w800,
-          color: Colors.white24,
+          color: Color(0x44FFFFFF),
         ),
       ),
     );

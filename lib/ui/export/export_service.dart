@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:gal/gal.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -12,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/constants.dart';
 import '../../core/platform.dart';
+import '../../data/cover_cache.dart';
 import '../../data/models/board.dart';
 import 'board_layout.dart';
 import 'export_renderer.dart';
@@ -82,7 +82,7 @@ class ExportService {
     final images = <String, ui.Image>{};
     if (entries.isEmpty) return images;
 
-    final cache = DefaultCacheManager();
+    final cache = rankumiCacheManager;
     final targetWidth = ((board.style.width / board.style.columns) * 1.5)
         .round()
         .clamp(320, 1200);

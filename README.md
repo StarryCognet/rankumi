@@ -10,11 +10,18 @@ Windows + Android，同一套 Flutter 代码。
 
 ## 状态
 
-本地版功能闭环：项目骨架、SQLite 存储、Bangumi/B 站数据层、登录（个人令牌优先，OAuth 可选）、全局状态与撤销重做、首页、四种排序视图、选番页、设置/登录、PNG/JSON 导出都已实现。
+本地版功能闭环，界面已整体换成 [`prism_ui`](https://github.com/chen08209/prism_ui) 的 iOS 风格：
 
-- `flutter analyze`：无 error/warning（仅 5 条 window_manager legacy 弃用提示）。
-- `flutter test`：16/16 通过。
-- Windows debug 构建通过并启动验证；Android debug APK 构建通过（`build/app/outputs/flutter-apk/app-debug.apk`）。
+- 首页、四种排序视图、选番页、设置、导出页全部使用 prism 组件。
+- 登录默认「邮箱 + 密码」，自动处理图形验证码；**不保存密码，只保存 cookie**。个人令牌作为兜底。
+- 首页未登录也能用；登录只用于更方便地导入自己的（含私密）Bangumi 收藏。
+- 数据层、SQLite、撤销重做、PNG/JSON 导出保持原样。
+- `flutter analyze`：无 error/warning（仅 window_manager legacy 与少量 lint info）。
+- `flutter test`：18/18 通过。
+- Windows / Android debug 构建见下方命令。
+
+> **许可证提醒**：`prism_ui` 是 **GPL-3.0**。代码已 vendor 到 `third_party/prism_ui`（仅补了一个 Flutter 3.47 的 import）。
+> 如果对外分发本项目，整体需要遵守 GPL-3.0；仓库目前是私有的。
 
 **进度、架构约束、接口说明、构建坑和下一步顺序都在 [`HANDOFF.md`](HANDOFF.md)。**
 

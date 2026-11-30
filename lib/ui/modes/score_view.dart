@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/platform.dart';
 import '../../data/models/board.dart';
 import '../../state/board_controller.dart';
-import '../theme.dart';
 import '../widgets/item_sheet.dart';
 import '../widgets/poster_card.dart';
 
@@ -43,18 +43,17 @@ class ScoreView extends StatelessWidget {
         items: board.items.where((item) => item.effectiveRate == 0).toList(),
       ),
     ];
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = context.colorScheme;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+      padding: EdgeInsets.fromLTRB(14, 4, 14, context.bottomInset + 24),
       children: [
         Padding(
-          padding: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
           child: Text(
             '按你的 1–10 分分组。把卡片拖到别的分数就会改分，原来的分级档位保持不变。',
-            style: TextStyle(
-              fontSize: 11.5,
-              color: dark ? AppColors.textMuted : Colors.black45,
-            ),
+            style: AppTextStyle.footnote
+                .of(context)
+                .copyWith(color: scheme.onSurfaceVariant),
           ),
         ),
         for (final group in groups)
@@ -83,103 +82,101 @@ class _ScoreGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final muted = dark ? AppColors.textMuted : Colors.black45;
+    final scheme = context.colorScheme;
     final rate = group.rate;
     final label = rate == 0 ? '未评分' : '$rate 分';
-    final color = scoreColor(rate);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      decoration: BoxDecoration(
-        color: dark ? AppColors.inkSurface : Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: dark ? AppColors.inkLine : AppColors.paperLine,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    final color = Color(scoreColor(rate));
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Surface(
+        color: SurfaceLevel.card.colorOf(scheme),
+        shape: AppShape.lg,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 8,
-                height: 18,
-                decoration: BoxDecoration(
-                  color: Color(color),
-                  borderRadius: BorderRadius.circular(4),
-                ),
+              Row(
+                children: [
+                  Container(
+                    width: 9,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: color,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    label,
+                    style: AppTextStyle.subheadline.of(
+                      context,
+                      emphasized: true,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${group.items.length} 部',
+                    style: AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                  color: dark ? AppColors.text : AppColors.textDark,
+              const SizedBox(height: 10),
+              DragTarget<String>(
+                onWillAcceptWithDetails: (details) =>
+                    controller.board.itemByKey(details.data) != null,
+                onAcceptWithDetails: (details) => controller.moveItemToRate(
+                  details.data,
+                  rate == 0 ? null : rate,
+                  group.items.length,
                 ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                '${group.items.length} 部',
-                style: TextStyle(fontSize: 11.5, color: muted),
+                builder: (context, candidate, rejected) {
+                  return AnimatedContainer(
+                    duration: const Duration(milliseconds: 120),
+                    width: double.infinity,
+                    constraints: const BoxConstraints(minHeight: 62),
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: candidate.isNotEmpty
+                          ? scheme.primary.withValues(alpha: 0.08)
+                          : const Color(0x00000000),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: candidate.isNotEmpty
+                            ? scheme.primary.withValues(alpha: 0.5)
+                            : const Color(0x00000000),
+                      ),
+                    ),
+                    child: group.items.isEmpty
+                        ? Center(
+                            child: Text(
+                              candidate.isNotEmpty ? '放到「$label」' : '拖到这里改分',
+                              style: AppTextStyle.footnote
+                                  .of(context)
+                                  .copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                          )
+                        : Wrap(
+                            spacing: 10,
+                            runSpacing: 12,
+                            children: [
+                              for (var i = 0; i < group.items.length; i++)
+                                _ScoreCard(
+                                  controller: controller,
+                                  item: group.items[i],
+                                  index: i,
+                                  rate: rate,
+                                ),
+                            ],
+                          ),
+                  );
+                },
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          DragTarget<String>(
-            onWillAcceptWithDetails: (details) =>
-                controller.board.itemByKey(details.data) != null,
-            onAcceptWithDetails: (details) => controller.moveItemToRate(
-              details.data,
-              rate == 0 ? null : rate,
-              group.items.length,
-            ),
-            builder: (context, candidate, rejected) {
-              return AnimatedContainer(
-                duration: const Duration(milliseconds: 120),
-                width: double.infinity,
-                constraints: const BoxConstraints(minHeight: 62),
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: candidate.isNotEmpty
-                      ? AppColors.coral.withValues(alpha: 0.07)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: candidate.isNotEmpty
-                        ? AppColors.coral.withValues(alpha: 0.5)
-                        : Colors.transparent,
-                  ),
-                ),
-                child: group.items.isEmpty
-                    ? Center(
-                        child: Text(
-                          candidate.isNotEmpty ? '放到「$label」' : '拖到这里改分',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: dark ? AppColors.textMuted : Colors.black38,
-                          ),
-                        ),
-                      )
-                    : Wrap(
-                        spacing: 10,
-                        runSpacing: 12,
-                        children: [
-                          for (var i = 0; i < group.items.length; i++)
-                            _ScoreCard(
-                              controller: controller,
-                              item: group.items[i],
-                              index: i,
-                              rate: rate,
-                            ),
-                        ],
-                      ),
-              );
-            },
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -202,7 +199,7 @@ class _ScoreCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final card = PosterCard(
       ref: item.ref,
-      width: 88,
+      width: 86,
       rate: item.effectiveRate == 0 ? null : item.effectiveRate,
       onTap: () => showItemSheet(context, controller, item),
     );
@@ -217,7 +214,7 @@ class _ScoreCard extends StatelessWidget {
         return Stack(
           clipBehavior: Clip.none,
           children: [
-            _draggable(card),
+            _draggable(context, card),
             if (candidate.isNotEmpty)
               Positioned(
                 left: -4,
@@ -226,7 +223,7 @@ class _ScoreCard extends StatelessWidget {
                 child: Container(
                   width: 3,
                   decoration: BoxDecoration(
-                    color: AppColors.coral,
+                    color: context.colorScheme.primary,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -237,14 +234,16 @@ class _ScoreCard extends StatelessWidget {
     );
   }
 
-  Widget _draggable(Widget card) {
-    final feedback = Material(
-      color: Colors.transparent,
-      child: Opacity(
-        opacity: 0.92,
+  Widget _draggable(BuildContext context, Widget card) {
+    final feedback = Opacity(
+      opacity: 0.92,
+      child: Surface(
+        color: SurfaceLevel.floatingOf(context.colorScheme)
+            .colorOf(context.colorScheme),
+        shape: AppShape.md,
         child: PosterCard(
           ref: item.ref,
-          width: 88,
+          width: 86,
           rate: item.effectiveRate == 0 ? null : item.effectiveRate,
           showScore: false,
         ),

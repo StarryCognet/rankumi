@@ -1,13 +1,17 @@
 import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/constants.dart';
+import '../../data/cover_cache.dart';
 import '../../data/models/anime_ref.dart';
 import '../../data/models/board.dart';
 import '../../state/board_controller.dart';
-import '../theme.dart';
+import '../dialogs.dart';
+import '../glyphs.dart';
 import '../widgets/poster_card.dart';
 
 /// 两两对决：二分插入排出全序，结果写回 items 顺序。
@@ -32,7 +36,7 @@ class _DuelIdle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = context.colorScheme;
     final count = controller.board.items.length;
     final enough = count >= 2;
     final estimate = enough
@@ -40,83 +44,73 @@ class _DuelIdle extends StatelessWidget {
         : 0;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.fromLTRB(24, 24, 24, context.bottomInset + 24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 74,
-                height: 74,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [AppColors.coral, AppColors.amber],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(22),
-                ),
-                child: const Icon(
-                  Icons.compare_arrows_rounded,
-                  size: 38,
-                  color: Colors.black,
-                ),
-              ),
-              const SizedBox(height: 18),
-              const Text(
-                '两两对决',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '每次只给你两部番，选更喜欢的那个。'
-                '比较次数大约是 n log n，排完会写回「数字」榜的全序。',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.5,
-                  color: dark ? AppColors.textMuted : Colors.black54,
-                ),
-              ),
-              const SizedBox(height: 18),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                alignment: WrapAlignment.center,
+          child: Surface(
+            color: SurfaceLevel.card.colorOf(scheme),
+            shape: AppShape.xl,
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  _StatPill(
-                    icon: Icons.movie_filter_outlined,
-                    text: '$count 部待排',
-                  ),
-                  if (enough)
-                    _StatPill(
-                      icon: Icons.touch_app_outlined,
-                      text: '预计 $estimate 次选择',
+                  Container(
+                    width: 72,
+                    height: 72,
+                    decoration: BoxDecoration(
+                      color: scheme.primary.withValues(alpha: 0.14),
+                      shape: BoxShape.circle,
                     ),
-                  const _StatPill(
-                    icon: Icons.pause_circle_outline_rounded,
-                    text: '随时可中断',
+                    child: GlyphIcon(
+                      AppGlyphs.compare,
+                      size: 34,
+                      color: scheme.primary,
+                    ),
                   ),
+                  const SizedBox(height: 16),
+                  Text(
+                    '两两对决',
+                    style: AppTextStyle.title2.of(context, emphasized: true),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '每次只给你两部番，选更喜欢的那个。比较次数大约是 n log n，'
+                    '排完会写回「数字」榜的全序。',
+                    textAlign: TextAlign.center,
+                    style: AppTextStyle.callout
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 18),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      _StatPill(text: '$count 部待排'),
+                      if (enough) _StatPill(text: '预计 $estimate 次选择'),
+                      const _StatPill(text: '随时可中断'),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  FilledButton.icon(
+                    onPressed: enough ? () => controller.startDuel() : null,
+                    icon: const GlyphIcon(AppGlyphs.play, size: 18),
+                    label: Text(enough ? '开始对决' : '至少需要 2 部'),
+                  ),
+                  if (enough) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      '顺序会被打乱，避免被现有名次带偏。',
+                      style: AppTextStyle.caption1
+                          .of(context)
+                          .copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
                 ],
               ),
-              const SizedBox(height: 22),
-              FilledButton.icon(
-                onPressed: enough ? () => controller.startDuel() : null,
-                icon: const Icon(Icons.play_arrow_rounded),
-                label: Text(enough ? '开始对决' : '至少需要 2 部'),
-              ),
-              if (enough) ...[
-                const SizedBox(height: 8),
-                Text(
-                  '顺序会被打乱，避免被现有名次带偏。',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: dark ? AppColors.textMuted : Colors.black38,
-                  ),
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ),
@@ -125,36 +119,24 @@ class _DuelIdle extends StatelessWidget {
 }
 
 class _StatPill extends StatelessWidget {
-  const _StatPill({required this.icon, required this.text});
+  const _StatPill({required this.text});
 
-  final IconData icon;
   final String text;
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = context.colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
-        color: dark ? AppColors.inkSurfaceAlt : Colors.white,
+        color: scheme.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: dark ? AppColors.inkLine : AppColors.paperLine,
-        ),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: AppColors.coral),
-          const SizedBox(width: 5),
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 12,
-              color: dark ? AppColors.textMuted : Colors.black54,
-            ),
-          ),
-        ],
+      child: Text(
+        text,
+        style: AppTextStyle.caption1
+            .of(context)
+            .copyWith(color: scheme.onSurfaceVariant),
       ),
     );
   }
@@ -167,7 +149,7 @@ class _DuelRunning extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = context.colorScheme;
     final duel = controller.board.duel;
     final a = controller.duelItemA;
     final b = controller.duelItemB;
@@ -179,41 +161,29 @@ class _DuelRunning extends StatelessWidget {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+          padding: const EdgeInsets.fromLTRB(20, 2, 20, 8),
           child: Column(
             children: [
               Row(
                 children: [
                   Text(
                     '已排好 $placed / $total',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: dark ? AppColors.text : AppColors.textDark,
+                    style: AppTextStyle.subheadline.of(
+                      context,
+                      emphasized: true,
                     ),
                   ),
                   const Spacer(),
                   Text(
                     '比较 ${duel.comparisons} 次',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: dark ? AppColors.textMuted : Colors.black45,
-                    ),
+                    style: AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
                   ),
                 ],
               ),
               const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: LinearProgressIndicator(
-                  value: total == 0 ? 0 : placed / total,
-                  minHeight: 6,
-                  backgroundColor: dark
-                      ? AppColors.inkSurfaceAlt
-                      : Colors.black12,
-                  color: AppColors.coral,
-                ),
-              ),
+              LinearProgressIndicator(value: total == 0 ? 0 : placed / total),
             ],
           ),
         ),
@@ -273,32 +243,28 @@ class _DuelRunning extends StatelessWidget {
             },
           ),
         ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 10,
-              runSpacing: 6,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: controller.skipDuel,
-                  icon: const Icon(Icons.skip_next_rounded, size: 18),
-                  label: const Text('跳过这部'),
-                ),
-                TextButton.icon(
-                  onPressed: controller.canUndo ? controller.undo : null,
-                  icon: const Icon(Icons.undo_rounded, size: 18),
-                  label: const Text('撤销上一次'),
-                ),
-                TextButton.icon(
-                  onPressed: () => _confirmRestart(context),
-                  icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                  label: const Text('重新开始'),
-                ),
-              ],
-            ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(16, 6, 16, context.bottomInset + 12),
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 10,
+            runSpacing: 6,
+            children: [
+              OutlinedButton.icon(
+                onPressed: controller.skipDuel,
+                icon: const GlyphIcon(AppGlyphs.skip, size: 17),
+                label: const Text('跳过这部'),
+              ),
+              TextButton.icon(
+                onPressed: controller.canUndo ? controller.undo : null,
+                icon: const GlyphIcon(AppGlyphs.undo, size: 17),
+                label: const Text('撤销上一次'),
+              ),
+              TextButton(
+                onPressed: () => _confirmRestart(context),
+                child: const Text('重新开始'),
+              ),
+            ],
           ),
         ),
       ],
@@ -306,24 +272,14 @@ class _DuelRunning extends StatelessWidget {
   }
 
   Future<void> _confirmRestart(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('重新开始对决？'),
-        content: const Text('当前进度会清空，已排好的顺序不会写回。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('重新开始'),
-          ),
-        ],
-      ),
+    final confirmed = await confirmDialog(
+      context,
+      title: '重新开始对决？',
+      message: '当前进度会清空，已排好的顺序不会写回。',
+      confirm: '重新开始',
+      destructive: true,
     );
-    if (confirmed == true) controller.restartDuel();
+    if (confirmed) controller.restartDuel();
   }
 }
 
@@ -342,22 +298,15 @@ class _DuelCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final muted = dark ? AppColors.textMuted : Colors.black45;
-    return Material(
-      color: dark ? AppColors.inkSurface : Colors.white,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
+    final scheme = context.colorScheme;
+    return Surface(
+      color: SurfaceLevel.card.colorOf(scheme),
+      shape: AppShape.xl,
+      child: PressRegion(
         onTap: onPick,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
+        shape: AppShape.xl,
+        child: Padding(
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: dark ? AppColors.inkLine : AppColors.paperLine,
-            ),
-          ),
           child: Column(
             children: [
               Expanded(
@@ -381,15 +330,15 @@ class _DuelCard extends StatelessWidget {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.coral,
+                          color: scheme.primary,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
                           side,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w900,
-                            color: Colors.white,
+                            color: scheme.onPrimary,
                           ),
                         ),
                       ),
@@ -403,11 +352,7 @@ class _DuelCard extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: dark ? AppColors.text : AppColors.textDark,
-                ),
+                style: AppTextStyle.subheadline.of(context, emphasized: true),
               ),
               if (item.ref.subtitle.isNotEmpty) ...[
                 const SizedBox(height: 2),
@@ -416,7 +361,9 @@ class _DuelCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 11, color: muted),
+                  style: AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: scheme.onSurfaceVariant),
                 ),
               ],
               const SizedBox(height: 6),
@@ -427,33 +374,34 @@ class _DuelCard extends StatelessWidget {
                   if (item.ref.bangumiScore != null)
                     Text(
                       'Bangumi ${item.ref.bangumiScore!.toStringAsFixed(1)}',
-                      style: TextStyle(fontSize: 11, color: muted),
+                      style: AppTextStyle.caption1
+                          .of(context)
+                          .copyWith(color: scheme.onSurfaceVariant),
                     ),
                   if (item.ref.bilibiliScore != null)
                     Text(
                       'B站 ${item.ref.bilibiliScore!.toStringAsFixed(1)}',
-                      style: TextStyle(fontSize: 11, color: muted),
+                      style: AppTextStyle.caption1
+                          .of(context)
+                          .copyWith(color: scheme.onSurfaceVariant),
                     ),
                   if (item.effectiveRate > 0)
                     Text(
                       '我的 ${item.effectiveRate} 分',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: AppColors.coral,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: AppTextStyle.caption1
+                          .of(context)
+                          .copyWith(
+                            color: scheme.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
                     ),
                 ],
               ),
               const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
-                child: FilledButton.tonal(
+                child: FilledButton(
                   onPressed: onPick,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.coral.withValues(alpha: 0.15),
-                    foregroundColor: AppColors.coral,
-                  ),
                   child: const Text('这部更好'),
                 ),
               ),
@@ -477,13 +425,13 @@ class _DuelCover extends StatelessWidget {
       return CoverPlaceholder(title: ref.displayTitle);
     }
     return CachedNetworkImage(
+      cacheManager: rankumiCacheManager,
       imageUrl: url,
       fit: BoxFit.cover,
       httpHeaders: const {
         'User-Agent': kUserAgent,
         'Referer': kBilibiliReferer,
       },
-      fadeInDuration: const Duration(milliseconds: 150),
       placeholder: (_, _) => CoverPlaceholder(title: ref.displayTitle),
       errorWidget: (_, _, _) => CoverPlaceholder(title: ref.displayTitle),
     );
@@ -497,13 +445,12 @@ class _DuelFinished extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final muted = dark ? AppColors.textMuted : Colors.black45;
+    final scheme = context.colorScheme;
     final items = controller.board.items;
     final comparisons = controller.board.duel.comparisons;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.fromLTRB(24, 24, 24, context.bottomInset + 24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
           child: Column(
@@ -514,88 +461,84 @@ class _DuelFinished extends StatelessWidget {
                   width: 64,
                   height: 64,
                   decoration: BoxDecoration(
-                    color: AppColors.coral.withValues(alpha: 0.14),
+                    color: scheme.primary.withValues(alpha: 0.14),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
-                    Icons.check_rounded,
+                  child: GlyphIcon(
+                    Glyphs.check,
                     size: 34,
-                    color: AppColors.coral,
+                    color: scheme.primary,
                   ),
                 ),
               ),
               const SizedBox(height: 14),
-              const Text(
+              Text(
                 '对决完成',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+                style: AppTextStyle.title2.of(context, emphasized: true),
               ),
               const SizedBox(height: 6),
               Text(
                 '${items.length} 部全序已写回，用了 $comparisons 次比较。',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: muted),
+                style: AppTextStyle.footnote
+                    .of(context)
+                    .copyWith(color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 20),
-              Container(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                decoration: BoxDecoration(
-                  color: dark ? AppColors.inkSurface : Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: dark ? AppColors.inkLine : AppColors.paperLine,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '前 ${math.min(10, items.length)} 名',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: muted,
+              Surface(
+                color: SurfaceLevel.card.colorOf(scheme),
+                shape: AppShape.lg,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '前 ${math.min(10, items.length)} 名',
+                        style: AppTextStyle.caption1
+                            .of(context)
+                            .copyWith(color: scheme.onSurfaceVariant),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    for (var i = 0; i < math.min(10, items.length); i++)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: 28,
-                              child: Text(
-                                '${i + 1}',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w900,
-                                  color: i < 3 ? AppColors.coral : muted,
+                      const SizedBox(height: 8),
+                      for (var i = 0; i < math.min(10, items.length); i++)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 30,
+                                child: Text(
+                                  '${i + 1}',
+                                  style: AppTextStyle.subheadline
+                                      .of(context, emphasized: i < 3)
+                                      .copyWith(
+                                        color: i < 3
+                                            ? scheme.primary
+                                            : scheme.onSurfaceVariant,
+                                      ),
                                 ),
                               ),
-                            ),
-                            Expanded(
-                              child: Text(
-                                items[i].ref.displayTitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  color: dark
-                                      ? AppColors.text
-                                      : AppColors.textDark,
+                              Expanded(
+                                child: Text(
+                                  items[i].ref.displayTitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyle.subheadline.of(context),
                                 ),
                               ),
-                            ),
-                            if (items[i].effectiveRate > 0)
-                              Text(
-                                '${items[i].effectiveRate} 分',
-                                style: TextStyle(fontSize: 11.5, color: muted),
-                              ),
-                          ],
+                              if (items[i].effectiveRate > 0)
+                                Text(
+                                  '${items[i].effectiveRate} 分',
+                                  style: AppTextStyle.caption1
+                                      .of(context)
+                                      .copyWith(color: scheme.onSurfaceVariant),
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 18),
@@ -606,21 +549,17 @@ class _DuelFinished extends StatelessWidget {
                 children: [
                   FilledButton.icon(
                     onPressed: () => controller.setMode(BoardMode.rank),
-                    icon: const Icon(
-                      Icons.format_list_numbered_rounded,
-                      size: 18,
-                    ),
+                    icon: const GlyphIcon(AppGlyphs.list, size: 17),
                     label: const Text('查看数字榜'),
                   ),
                   OutlinedButton.icon(
                     onPressed: controller.restartDuel,
-                    icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                    icon: const GlyphIcon(AppGlyphs.refresh, size: 17),
                     label: const Text('再来一次'),
                   ),
-                  TextButton.icon(
+                  TextButton(
                     onPressed: controller.canUndo ? controller.undo : null,
-                    icon: const Icon(Icons.undo_rounded, size: 18),
-                    label: const Text('撤销'),
+                    child: const Text('撤销'),
                   ),
                 ],
               ),

@@ -1,5 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
@@ -7,8 +9,8 @@ import '../../data/models/anime_ref.dart';
 import '../../data/models/board.dart';
 import '../../data/models/tier.dart';
 import '../../state/app_state.dart';
-import '../theme.dart';
-import '../widgets/mode_switcher.dart';
+import '../dialogs.dart';
+import '../glyphs.dart';
 import 'editor_page.dart';
 import 'library_page.dart';
 import 'settings_page.dart';
@@ -19,222 +21,236 @@ class HomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 20,
-        title: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [AppColors.coral, AppColors.amber],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
+    final scheme = context.colorScheme;
+    return PrismScaffold(
+      bar: PreferredSize(
+        preferredSize: const Size.fromHeight(pageToolbarHeight),
+        child: AppBar(
+          title: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: scheme.primary,
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                borderRadius: BorderRadius.circular(11),
-              ),
-              alignment: Alignment.center,
-              child: const Text(
-                '谱',
-                style: TextStyle(
-                  color: Colors.black,
-                  fontSize: 19,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('番谱'),
-                Text(
-                  'Rankumi · 看过的番，终有一谱',
+                alignment: Alignment.center,
+                child: Text(
+                  '谱',
                   style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w400,
-                    color: dark ? AppColors.textMuted : Colors.black45,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                    color: scheme.onPrimary,
                   ),
                 ),
-              ],
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: '设置与登录',
-            onPressed: () => Navigator.of(context)
-                .push(MaterialPageRoute(builder: (_) => const SettingsPage())),
-            icon: const Icon(Icons.tune_rounded),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1180),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-            children: [
-              _Hero(
-                username: app.displayUser,
-                onNew: () => _createBoard(context),
-                onImport: () => _importCollection(context),
               ),
-              const SizedBox(height: 26),
-              Row(
+              const SizedBox(width: 10),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    '我的谱',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: dark ? AppColors.text : AppColors.textDark,
-                    ),
+                    kAppChineseName,
+                    style: AppTextStyle.headline.of(context),
                   ),
-                  const SizedBox(width: 8),
                   Text(
-                    '${app.boards.length}',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: dark ? AppColors.textMuted : Colors.black45,
-                    ),
-                  ),
-                  const Spacer(),
-                  TextButton.icon(
-                    onPressed: () => _createBoard(context),
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('新建'),
+                    'Rankumi · 看过的番，终有一谱',
+                    style: AppTextStyle.caption2
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              if (app.boards.isEmpty)
-                _EmptyBoards(onCreate: () => _createBoard(context))
-              else
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final columns = constraints.maxWidth > 980
-                        ? 3
-                        : (constraints.maxWidth > 620 ? 2 : 1);
-                    const gap = 14.0;
-                    final width =
-                        (constraints.maxWidth - gap * (columns - 1)) / columns;
-                    return Wrap(
-                      spacing: gap,
-                      runSpacing: gap,
-                      children: [
-                        for (final board in app.boards)
-                          SizedBox(
-                            width: width,
-                            child: _BoardCard(
-                              board: board,
-                              onOpen: () => _openBoard(context, board),
-                              onDuplicate: () => app.duplicateBoard(board),
-                              onDelete: () => _deleteBoard(context, board),
-                            ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
             ],
           ),
+          actions: [
+            IconButton(
+              tooltip: '设置与登录',
+              icon: const GlyphIcon(AppGlyphs.settings),
+              onPressed: () =>
+                  BaseNavigator.push<void>(context, const SettingsPage()),
+            ),
+          ],
         ),
+      ),
+      body: ListView(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          context.contentTopPadding + 8,
+          16,
+          context.bottomInset + 32,
+        ),
+        children: [
+          _HeroCard(app: app),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Text(
+                '我的谱',
+                style: AppTextStyle.title3.of(context, emphasized: true),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '${app.boards.length}',
+                style: AppTextStyle.caption1
+                    .of(context)
+                    .copyWith(color: scheme.onSurfaceVariant),
+              ),
+              const Spacer(),
+              TonalButton(
+                glyph: AppGlyphs.add,
+                label: '新建',
+                onPressed: () => _createBoard(context),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (app.boards.isEmpty)
+            NullStatus(
+              label: '还没有谱',
+              description: '新建一张，把看过的番拖进去。',
+              illustration: Illustration.search,
+              action: FilledButton(
+                onPressed: () => _createBoard(context),
+                child: const Text('新建谱'),
+              ),
+            )
+          else
+            generateSection(
+              items: [
+                for (final board in app.boards)
+                  _BoardRow(
+                    board: board,
+                    onOpen: () => BaseNavigator.push<void>(
+                      context,
+                      EditorPage(board: board),
+                    ),
+                    onDuplicate: () => app.duplicateBoard(board),
+                    onDelete: () => _deleteBoard(context, board),
+                  ),
+              ],
+            ),
+        ],
       ),
     );
   }
 
-  Future<void> _openBoard(BuildContext context, Board board) async {
-    await Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => EditorPage(board: board)));
-  }
+  Future<void> _createBoard(BuildContext context) =>
+      _HomeActions.create(context);
 
-  Future<void> _createBoard(BuildContext context) async {
+  Future<void> _deleteBoard(BuildContext context, Board board) async {
     final app = context.read<AppState>();
-    final titleController = TextEditingController(text: '我的番谱');
-    var mode = BoardMode.tier;
-    final result = await showDialog<(BoardMode, String)>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setState) => AlertDialog(
-          title: const Text('新建一张谱'),
-          content: SizedBox(
-            width: 440,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final confirmed = await confirmDialog(
+      context,
+      title: '删除这张谱？',
+      message: '「${board.title}」会从本机删除，无法恢复。',
+      confirm: '删除',
+      destructive: true,
+    );
+    if (confirmed) await app.deleteBoard(board.id);
+  }
+}
+
+class _HeroCard extends StatelessWidget {
+  const _HeroCard({required this.app});
+
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    return Surface(
+      color: SurfaceLevel.card.colorOf(scheme),
+      shape: AppShape.xl,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              kSlogan,
+              style: AppTextStyle.title1.of(context, emphasized: true),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '把 Bangumi 收藏和 B 站番剧放进同一张谱：分级、数字、评分、对决，排完直接导出图片。',
+              style: AppTextStyle.callout
+                  .of(context)
+                  .copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 14),
+            Row(
               children: [
-                TextField(
-                  controller: titleController,
-                  autofocus: true,
-                  decoration: const InputDecoration(hintText: '给这张谱起个名字'),
+                const GlyphIcon(
+                  AppGlyphs.person,
+                  size: 16,
+                  color: Color(0xFFFF7A59),
                 ),
-                const SizedBox(height: 18),
-                const Text(
-                  '先用哪种排序方式？',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final value in BoardMode.values)
-                      ChoiceChip(
-                        label: Text(value.label),
-                        avatar: Icon(
-                          ModeSwitcher.iconOf(value),
-                          size: 16,
-                          color: mode == value ? AppColors.coral : Colors.grey,
-                        ),
-                        selected: mode == value,
-                        onSelected: (_) => setState(() => mode = value),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10),
+                const SizedBox(width: 6),
                 Text(
-                  mode.description,
-                  style: const TextStyle(fontSize: 12, color: Colors.grey),
+                  app.displayUser,
+                  style: AppTextStyle.footnote
+                      .of(context)
+                      .copyWith(color: scheme.onSurfaceVariant),
                 ),
+                if (!app.isLoggedIn) ...[
+                  const SizedBox(width: 10),
+                  TextButton(
+                    onPressed: () =>
+                        BaseNavigator.push<void>(context, const SettingsPage()),
+                    child: const Text('登录'),
+                  ),
+                ],
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () =>
-                  Navigator.of(dialogContext)
-                      .pop((mode, titleController.text.trim())),
-              child: const Text('创建'),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                FilledButton.icon(
+                  onPressed: () => _HomeActions.create(context),
+                  icon: const GlyphIcon(AppGlyphs.add, size: 17),
+                  label: const Text('新建谱'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _HomeActions.import(context),
+                  icon: const GlyphIcon(AppGlyphs.importArrow, size: 17),
+                  label: const Text('从 Bangumi 导入'),
+                ),
+              ],
             ),
           ],
         ),
       ),
     );
-    if (result == null) return;
+  }
+}
+
+class _HomeActions {
+  static Future<void> create(BuildContext context) async {
+    final app = context.read<AppState>();
+    final result = await showFloatingDialog<(BoardMode, String)>(
+      context: context,
+      child: const _CreateBoardDialog(),
+    );
+    if (result == null || !context.mounted) return;
     final board = await app.createBoard(
       mode: result.$1,
       title: result.$2.isEmpty ? '我的番谱' : result.$2,
       tiers: Tier.defaults(),
     );
     if (!context.mounted) return;
-    await Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => EditorPage(board: board)));
+    await BaseNavigator.push<void>(context, EditorPage(board: board));
   }
 
-  Future<void> _importCollection(BuildContext context) async {
+  static Future<void> import(BuildContext context) async {
     final app = context.read<AppState>();
-    final refs = await Navigator.of(context).push<List<AnimeRef>>(
-      MaterialPageRoute(builder: (_) => const LibraryPage()),
+    final refs = await BaseNavigator.push<List<AnimeRef>>(
+      context,
+      const LibraryPage(),
     );
     if (refs == null || refs.isEmpty || !context.mounted) return;
     final board = await app.createBoard(
@@ -242,143 +258,15 @@ class HomePage extends StatelessWidget {
       title: '${app.username ?? '我的'}番谱',
     );
     if (!context.mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => EditorPage(board: board, initialRefs: refs),
-      ),
-    );
-  }
-
-  Future<void> _deleteBoard(BuildContext context, Board board) async {
-    final app = context.read<AppState>();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('删除这张谱？'),
-        content: Text('「${board.title}」会从本机删除，无法恢复。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) {
-      await app.deleteBoard(board.id);
-    }
-  }
-}
-
-class _Hero extends StatelessWidget {
-  const _Hero({
-    required this.username,
-    required this.onNew,
-    required this.onImport,
-  });
-
-  final String username;
-  final VoidCallback onNew;
-  final VoidCallback onImport;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 22),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: dark
-              ? const [Color(0xFF1C1A1F), Color(0xFF17191F)]
-              : const [Colors.white, Color(0xFFFBF3E9)],
-        ),
-        border: Border.all(
-          color: dark ? AppColors.inkLine : AppColors.paperLine,
-        ),
-      ),
-      child: Wrap(
-        spacing: 24,
-        runSpacing: 18,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        alignment: WrapAlignment.spaceBetween,
-        children: [
-          SizedBox(
-            width: 520,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  kSlogan,
-                  style: TextStyle(
-                    fontSize: 26,
-                    height: 1.25,
-                    fontWeight: FontWeight.w800,
-                    color: dark ? AppColors.text : AppColors.textDark,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '把 Bangumi 收藏和 B 站番剧放进同一张谱：分级、数字、评分、对决，排完直接导出图片。',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    height: 1.6,
-                    color: dark ? AppColors.textMuted : Colors.black54,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.person_outline_rounded,
-                      size: 16,
-                      color: AppColors.coral,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      username,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: dark ? AppColors.textMuted : Colors.black54,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              FilledButton.icon(
-                onPressed: onNew,
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('新建谱'),
-              ),
-              OutlinedButton.icon(
-                onPressed: onImport,
-                icon: const Icon(Icons.cloud_download_outlined, size: 18),
-                label: const Text('从 Bangumi 导入'),
-              ),
-            ],
-          ),
-        ],
-      ),
+    await BaseNavigator.push<void>(
+      context,
+      EditorPage(board: board, initialRefs: refs),
     );
   }
 }
 
-class _BoardCard extends StatelessWidget {
-  const _BoardCard({
+class _BoardRow extends StatelessWidget {
+  const _BoardRow({
     required this.board,
     required this.onOpen,
     required this.onDuplicate,
@@ -392,188 +280,129 @@ class _BoardCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = context.colorScheme;
     final avg = board.averageRate;
     final updated = DateFormat('MM-dd HH:mm')
         .format(DateTime.fromMillisecondsSinceEpoch(board.updatedAt));
-    return Card(
-      child: InkWell(
-        onTap: onOpen,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.coral.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          ModeSwitcher.iconOf(board.mode),
-                          size: 13,
-                          color: AppColors.coral,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          board.mode.label,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            color: AppColors.coral,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Spacer(),
-                  SizedBox(
-                    width: 32,
-                    height: 28,
-                    child: PopupMenuButton<String>(
-                      tooltip: '更多',
-                      padding: EdgeInsets.zero,
-                      icon: Icon(
-                        Icons.more_horiz_rounded,
-                        size: 20,
-                        color: dark ? AppColors.textMuted : Colors.black45,
-                      ),
-                      onSelected: (value) {
-                        if (value == 'duplicate') onDuplicate();
-                        if (value == 'delete') onDelete();
-                      },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'duplicate', child: Text('复制这张谱')),
-                        PopupMenuItem(value: 'delete', child: Text('删除')),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                board.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 16.5,
-                  fontWeight: FontWeight.w700,
-                  color: dark ? AppColors.text : AppColors.textDark,
-                ),
-              ),
-              if (board.subtitle.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  board.subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: dark ? AppColors.textMuted : Colors.black45,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  _Stat(
-                    icon: Icons.movie_filter_outlined,
-                    text: '${board.items.length} 部',
-                  ),
-                  const SizedBox(width: 14),
-                  if (avg != null)
-                    _Stat(
-                      icon: Icons.star_outline_rounded,
-                      text: avg.toStringAsFixed(1),
-                    ),
-                  const Spacer(),
-                  Text(
-                    updated,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: dark ? AppColors.textMuted : Colors.black38,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+    return DecorationListItem(
+      leading: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: scheme.primary.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: GlyphIcon(
+          _modeGlyph(board.mode),
+          size: 20,
+          color: scheme.primary,
         ),
       ),
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          icon,
-          size: 14,
-          color: dark ? AppColors.textMuted : Colors.black45,
+      title: Text(
+        board.title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppTextStyle.subheadline.of(context, emphasized: true),
+      ),
+      subtitle: Text(
+        '${board.mode.label} · ${board.items.length} 部'
+        '${avg == null ? '' : ' · ${avg.toStringAsFixed(1)} 分'} · $updated',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppTextStyle.footnote
+            .of(context)
+            .copyWith(color: scheme.onSurfaceVariant),
+      ),
+      trailing: PopupAnchor(
+        targetBuilder: (open) => IconButton(
+          icon: const GlyphIcon(Glyphs.more, size: 20),
+          onPressed: open,
         ),
-        const SizedBox(width: 4),
-        Text(
-          text,
-          style: TextStyle(
-            fontSize: 12,
-            color: dark ? AppColors.textMuted : Colors.black54,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _EmptyBoards extends StatelessWidget {
-  const _EmptyBoards({required this.onCreate});
-
-  final VoidCallback onCreate;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(36),
-        child: Column(
-          children: [
-            const Text(
-              '还没有谱',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+        popupBuilder: (_) => PopupMenu(
+          items: [
+            PopupMenuItem(
+              label: '复制这张谱',
+              glyph: Glyphs.copy,
+              onPressed: onDuplicate,
             ),
-            const SizedBox(height: 8),
-            const Text(
-              '新建一张，把看过的番拖进去。',
-              style: TextStyle(fontSize: 13, color: Colors.grey),
-            ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: onCreate,
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('新建谱'),
+            PopupMenuItem(
+              label: '删除',
+              glyph: AppGlyphs.trash,
+              danger: true,
+              onPressed: onDelete,
             ),
           ],
         ),
       ),
+      onPressed: onOpen,
+    );
+  }
+
+  static Glyph _modeGlyph(BoardMode mode) => switch (mode) {
+    BoardMode.tier => AppGlyphs.tier,
+    BoardMode.rank => AppGlyphs.list,
+    BoardMode.score => AppGlyphs.star,
+    BoardMode.duel => AppGlyphs.compare,
+  };
+}
+
+class _CreateBoardDialog extends StatefulWidget {
+  const _CreateBoardDialog();
+
+  @override
+  State<_CreateBoardDialog> createState() => _CreateBoardDialogState();
+}
+
+class _CreateBoardDialogState extends State<_CreateBoardDialog> {
+  final _title = TextEditingController(text: '我的番谱');
+  BoardMode _mode = BoardMode.tier;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    return AlertDialog(
+      title: '新建一张谱',
+      hasFields: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _title,
+            autofocus: true,
+            decoration: const InputDecoration(hintText: '给这张谱起个名字'),
+          ),
+          const SizedBox(height: 14),
+          SegmentedControl<BoardMode>(
+            segments: [for (final mode in BoardMode.values) (mode, mode.label)],
+            value: _mode,
+            onChanged: (mode) => setState(() => _mode = mode),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _mode.description,
+            style: AppTextStyle.caption1
+                .of(context)
+                .copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        TextButton(
+          onPressed: () =>
+              Navigator.of(context).pop((_mode, _title.text.trim())),
+          child: const Text('创建'),
+        ),
+      ],
     );
   }
 }

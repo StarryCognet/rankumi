@@ -1,135 +1,105 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
-/// 番谱的视觉基调：墨色底、珊瑚橙强调、暖金点缀。
-class AppColors {
-  static const coral = Color(0xFFFF7A59);
-  static const amber = Color(0xFFFFC857);
-  static const ink = Color(0xFF0E0F12);
-  static const inkSurface = Color(0xFF16181D);
-  static const inkSurfaceAlt = Color(0xFF1E2128);
-  static const inkLine = Color(0xFF2A2E37);
-  static const paper = Color(0xFFF6F4EF);
-  static const paperSurface = Color(0xFFFFFFFF);
-  static const paperLine = Color(0xFFE6E1D8);
-  static const text = Color(0xFFF2F3F5);
-  static const textMuted = Color(0xFF9AA0AA);
-  static const textDark = Color(0xFF1B1C1F);
-}
+import '../core/constants.dart';
 
-const List<String> kCjkFallback = [
-  'Microsoft YaHei',
-  'PingFang SC',
-  'Noto Sans CJK SC',
-  'Noto Sans SC',
-  'Source Han Sans SC',
-  'sans-serif',
-];
+/// 品牌色：珊瑚橙 + 暖金，延续原来「番谱」的视觉记忆。
+const Color kBrandSeed = Color(0xFFFF7A59);
+const Color kBrandAmber = Color(0xFFFFC857);
 
-ThemeData buildAppTheme(Brightness brightness) {
+ThemeData buildPrismTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
-  final scheme = ColorScheme.fromSeed(
-    seedColor: AppColors.coral,
+  return ThemeData(
     brightness: brightness,
-    primary: AppColors.coral,
-    secondary: AppColors.amber,
-    surface: dark ? AppColors.inkSurface : AppColors.paperSurface,
-  );
-  final base = ThemeData(
-    useMaterial3: true,
-    brightness: brightness,
-    colorScheme: scheme,
-    scaffoldBackgroundColor: dark ? AppColors.ink : AppColors.paper,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: kBrandSeed,
+      brightness: brightness,
+      style: dark ? ColorStyle.vivid : ColorStyle.soft,
+    ),
     fontFamilyFallback: kCjkFallback,
   );
+}
 
-  return base.copyWith(
-    appBarTheme: AppBarTheme(
-      backgroundColor: Colors.transparent,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      centerTitle: false,
-      titleTextStyle: TextStyle(
-        fontSize: 18,
-        fontWeight: FontWeight.w700,
-        color: dark ? AppColors.text : AppColors.textDark,
-        fontFamilyFallback: kCjkFallback,
-      ),
-    ),
-    cardTheme: CardThemeData(
-      color: dark ? AppColors.inkSurface : AppColors.paperSurface,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: dark ? AppColors.inkLine : AppColors.paperLine),
-      ),
-      margin: EdgeInsets.zero,
-    ),
-    dividerColor: dark ? AppColors.inkLine : AppColors.paperLine,
-    inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: dark ? AppColors.inkSurfaceAlt : Colors.white,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(
-          color: dark ? AppColors.inkLine : AppColors.paperLine,
-        ),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(
-          color: dark ? AppColors.inkLine : AppColors.paperLine,
-        ),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.coral, width: 1.4),
-      ),
-      hintStyle: TextStyle(color: dark ? AppColors.textMuted : Colors.black45),
-    ),
-    filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        backgroundColor: AppColors.coral,
-        foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        textStyle: const TextStyle(fontWeight: FontWeight.w600),
-      ),
-    ),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(
-        foregroundColor: dark ? AppColors.text : AppColors.textDark,
-        side: BorderSide(color: dark ? AppColors.inkLine : AppColors.paperLine),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    ),
-    chipTheme: base.chipTheme.copyWith(
-      backgroundColor: dark ? AppColors.inkSurfaceAlt : Colors.white,
-      selectedColor: AppColors.coral.withValues(alpha: 0.18),
-      side: BorderSide(color: dark ? AppColors.inkLine : AppColors.paperLine),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      labelStyle: TextStyle(
-        color: dark ? AppColors.text : AppColors.textDark,
-        fontSize: 13,
-      ),
-    ),
-    snackBarTheme: SnackBarThemeData(
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: dark ? AppColors.inkSurfaceAlt : AppColors.textDark,
-      contentTextStyle: TextStyle(
-        color: dark ? AppColors.text : Colors.white,
-        fontFamilyFallback: kCjkFallback,
-      ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-    ),
-    tooltipTheme: TooltipThemeData(
-      decoration: BoxDecoration(
-        color: dark ? AppColors.inkSurfaceAlt : AppColors.textDark,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      textStyle: const TextStyle(color: Colors.white, fontSize: 12),
-    ),
-  );
+/// prism_ui 组件自带文案的中文实现。
+class RankumiLocalizations implements UiLocalizations {
+  const RankumiLocalizations();
+
+  @override
+  String get back => '返回';
+
+  @override
+  String get cancel => '取消';
+
+  @override
+  String get clearSearch => '清空搜索';
+
+  @override
+  String get close => '关闭';
+
+  @override
+  String get copy => '复制';
+
+  @override
+  String get cut => '剪切';
+
+  @override
+  String get dialog => '对话框';
+
+  @override
+  String get hidePassword => '隐藏密码';
+
+  @override
+  String get more => '更多';
+
+  @override
+  String get noSearchResults => '没有匹配结果';
+
+  @override
+  String get paste => '粘贴';
+
+  @override
+  String get reset => '重置';
+
+  @override
+  String get select => '选择';
+
+  @override
+  String get search => '搜索';
+
+  @override
+  String get selectAll => '全选';
+
+  @override
+  String get showLess => '收起';
+
+  @override
+  String get showMore => '展开';
+
+  @override
+  String get showPassword => '显示密码';
+
+  @override
+  String get sort => '排序';
+
+  @override
+  String get submit => '确定';
+
+  static const LocalizationsDelegate<UiLocalizations> delegate =
+      _RankumiLocalizationsDelegate();
+}
+
+class _RankumiLocalizationsDelegate
+    extends LocalizationsDelegate<UiLocalizations> {
+  const _RankumiLocalizationsDelegate();
+
+  @override
+  bool isSupported(Locale locale) => true;
+
+  @override
+  Future<UiLocalizations> load(Locale locale) =>
+      SynchronousFuture(const RankumiLocalizations());
+
+  @override
+  bool shouldReload(_RankumiLocalizationsDelegate old) => false;
 }

@@ -34,6 +34,16 @@ const String kMobileOAuthRedirect = 'https://rankumi.app/oauth/callback';
 /// 动画条目在 Bangumi 中的 subject_type。
 const int kBangumiAnimeType = 2;
 
+/// 中文渲染回退字体（导出 PNG 时也使用）。
+const List<String> kCjkFallback = [
+  'Microsoft YaHei',
+  'PingFang SC',
+  'Noto Sans CJK SC',
+  'Noto Sans SC',
+  'Source Han Sans SC',
+  'sans-serif',
+];
+
 /// Bangumi 收藏状态：1 想看，2 看过，3 在看，4 搁置，5 抛弃。
 const Map<int, String> kBangumiCollectionTypes = {
   1: '想看',

@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants.dart';
 import '../../core/errors.dart';
+import '../../core/system_proxy.dart';
 import 'secure_store.dart';
 
 class TokenBundle {
@@ -33,7 +34,7 @@ class TokenBundle {
 class BangumiAuth {
   BangumiAuth({SecureStore? store, http.Client? client})
     : _store = store ?? SecureStore(),
-      _client = client ?? http.Client();
+      _client = client ?? SystemProxy.createClient();
 
   final SecureStore _store;
   final http.Client _client;

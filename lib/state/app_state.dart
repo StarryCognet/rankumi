@@ -11,6 +11,7 @@ import '../data/repositories/board_repository.dart';
 import '../data/repositories/settings_repository.dart';
 import '../data/sources/bangumi_api.dart';
 import '../data/sources/bangumi_auth.dart';
+import '../data/sources/bangumi_web_session.dart';
 import '../data/sources/bilibili_api.dart';
 import '../data/sources/secure_store.dart';
 
@@ -24,6 +25,7 @@ class AppState extends ChangeNotifier {
     required this.bangumi,
     required this.bilibili,
     required this.auth,
+    required this.webSession,
   });
 
   final AppDatabase db;
@@ -33,6 +35,7 @@ class AppState extends ChangeNotifier {
   final BangumiApi bangumi;
   final BilibiliApi bilibili;
   final BangumiAuth auth;
+  final BangumiWebSession webSession;
 
   List<Board> boards = [];
   String? username;
@@ -40,7 +43,7 @@ class AppState extends ChangeNotifier {
   bool initialized = false;
   bool refreshingSession = false;
 
-  bool get isLoggedIn => bangumi.hasToken;
+  bool get isLoggedIn => webSession.isLoggedIn || bangumi.hasToken;
 
   /// 兼容旧调用点；登录不一定来自 OAuth。
   bool get hasOAuthToken => isLoggedIn;
@@ -58,6 +61,7 @@ class AppState extends ChangeNotifier {
       bangumi: BangumiApi(),
       bilibili: BilibiliApi(),
       auth: BangumiAuth(),
+      webSession: BangumiWebSession(),
     );
     await state.init();
     return state;
@@ -66,6 +70,14 @@ class AppState extends ChangeNotifier {
   Future<void> init() async {
     themeMode = await settings.get(SettingsRepository.themeMode) ?? 'system';
     username = await settings.get(SettingsRepository.lastUsername);
+
+    final savedWeb = await secure.readWebSession();
+    if (savedWeb != null) {
+      webSession.restore(cookies: savedWeb.$1, username: savedWeb.$2);
+      if (savedWeb.$2 != null && savedWeb.$2!.isNotEmpty) {
+        username = savedWeb.$2;
+      }
+    }
 
     final token = await secure.accessToken();
     if (token != null && token.isNotEmpty) {
@@ -82,6 +94,32 @@ class AppState extends ChangeNotifier {
     boards.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     initialized = true;
     notifyListeners();
+
+    if (webSession.isLoggedIn) {
+      unawaited(_verifyWebSession());
+    }
+  }
+
+  Future<void> _verifyWebSession() async {
+    final previous = webSession.username;
+    final valid = await webSession.verify();
+    if (valid == false) {
+      webSession.clear();
+      await secure.clearWebSession();
+      notifyListeners();
+      return;
+    }
+    if (valid == true) {
+      final name = webSession.username ?? previous;
+      if (name != null && name.isNotEmpty) {
+        if (name != username) {
+          await setUsername(name);
+          await secure.saveUsername(name);
+        }
+        await secure.saveWebSession(webSession.cookieSnapshot, name);
+      }
+      notifyListeners();
+    }
   }
 
   Future<void> _refreshIfNeeded() async {
@@ -176,6 +214,24 @@ class AppState extends ChangeNotifier {
     await secure.saveClient(clientId, clientSecret);
   }
 
+  /// 邮箱密码登录：登录 Bangumi 网页，保存 cookie（不保存密码）。
+  /// 仅用于导入自己的收藏；未登录也能使用 App。
+  Future<void> loginWithPassword({
+    required String email,
+    required String password,
+    String? captcha,
+  }) async {
+    final name = await webSession.login(
+      email: email,
+      password: password,
+      captcha: captcha,
+    );
+    await secure.saveWebSession(webSession.cookieSnapshot, name);
+    await setUsername(name);
+    await secure.saveUsername(name);
+    notifyListeners();
+  }
+
   /// 个人令牌登录：不需要 OAuth 应用，直接验证 access token。
   Future<void> loginWithToken(String token) async {
     final value = token.trim();
@@ -252,7 +308,10 @@ class AppState extends ChangeNotifier {
 
   Future<void> logout() async {
     await secure.clearSession();
+    await secure.clearWebSession();
     bangumi.setToken(null);
+    webSession.clear();
+    await setUsername('');
     notifyListeners();
   }
 

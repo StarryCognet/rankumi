@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:window_manager/legacy.dart';
@@ -6,10 +6,12 @@ import 'package:window_manager/legacy.dart';
 import 'app.dart';
 import 'core/constants.dart';
 import 'core/platform.dart';
+import 'core/system_proxy.dart';
 import 'state/app_state.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemProxy.initialize();
 
   if (isDesktop) {
     sqfliteFfiInit();
@@ -20,7 +22,7 @@ Future<void> main() async {
       minimumSize: Size(980, 640),
       center: true,
       title: kAppFullName,
-      backgroundColor: Colors.transparent,
+      backgroundColor: Color(0x00000000),
       skipTaskbar: false,
       titleBarStyle: TitleBarStyle.normal,
     );
@@ -30,6 +32,42 @@ Future<void> main() async {
     });
   }
 
-  final app = await AppState.bootstrap();
-  runApp(ChangeNotifierProvider.value(value: app, child: const RankumiApp()));
+  try {
+    final app = await AppState.bootstrap();
+    runApp(ChangeNotifierProvider.value(value: app, child: const RankumiApp()));
+  } catch (error, stack) {
+    debugPrint('启动失败: $error\n$stack');
+    runApp(_StartupErrorApp(error: error));
+  }
+}
+
+/// 启动失败时也别留白屏：直接把错误显示出来。
+class _StartupErrorApp extends StatelessWidget {
+  const _StartupErrorApp({required this.error});
+
+  final Object error;
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: ColoredBox(
+        color: const Color(0xFFF6F4EF),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Text(
+              'Rankumi 启动失败\n\n$error',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 14,
+                height: 1.6,
+                color: Color(0xFF1B1C1F),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
