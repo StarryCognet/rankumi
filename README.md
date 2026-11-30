@@ -53,3 +53,15 @@ Windows 构建有两种方式：开启系统“开发者模式”，或运行 `p
 
 - 英文名 Rankumi（rank + bangumi），中文名番谱。
 - Dart 包 `rankumi`，应用 ID `app.zcd.rankumi`。
+
+## 发布
+
+每次更新都要发 GitHub Release（Windows x64 zip + Android release APK）：
+
+```bash
+# 先把 pubspec.yaml 的 version 改成新版本，例如 0.2.0+2
+bash tool/publish_release.sh
+```
+
+脚本会构建两端、打包 `rankumi-vX.Y.Z-windows-x64.zip`、上传 `app-release.apk`；
+同名 Release 已存在时会覆盖上传资产。

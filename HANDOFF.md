@@ -211,3 +211,26 @@ test/
 ## 11. 新会话开场提示（直接复制）
 
 > 读 `E:\DSHub\Rankumi\HANDOFF.md`。本地版已闭环，UI 全换成 prism_ui，登录是邮箱密码 + 图形验证码（不保存密码、只存 cookie），tests 18/18。先做第 7 节的真实账号登录/私有收藏/封面验证，注意第 3 节的代理、`unset CL`、junction 和 prism vendor 补丁。
+
+## 12. 发布流程（每次更新必做）
+
+用户要求：**每次更新都要上传 GitHub Releases**。
+
+1. 修改 `pubspec.yaml` 的 `version`（例如 `0.2.0+2`）。
+2. 提交并推送代码。
+3. 运行：
+   ```bash
+   bash tool/publish_release.sh
+   ```
+   脚本会：
+   - `unset CL`、设置缓存/TMP、补 Windows 插件 junction；
+   - `flutter build windows --release`；
+   - `flutter build apk --release`；
+   - 打包 `build/rankumi-vX.Y.Z-windows-x64.zip`；
+   - 用 `gh release create` 创建 `vX.Y.Z`（已存在则 `gh release upload --clobber` 覆盖资产）；
+   - 上传 Windows zip + `app-release.apk`，并输出 Release URL。
+4. Release notes 默认用 `--generate-notes`；需要手写时：
+   ```bash
+   NOTES_FILE=RELEASE_NOTES.md bash tool/publish_release.sh
+   ```
+5. 发布前确认 GitHub 登录态（`gh auth status`）；仓库为私有，Release 继承仓库权限。
