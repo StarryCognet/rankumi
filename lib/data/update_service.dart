@@ -42,6 +42,17 @@ class UpdateService {
   static const String _userAgent = 'Rankumi';
 
   Future<UpdateInfo> check() async {
+    // Atom feed 不消耗 GitHub API 的匿名配额，优先用它；失败再走 REST API。
+    try {
+      final xml = await _fetchText('https://github.com/$repo/releases.atom');
+      final package = await PackageInfo.fromPlatform();
+      return parseAtom(xml, current: package.version);
+    } catch (_) {
+      return _checkFromApi();
+    }
+  }
+
+  Future<UpdateInfo> _checkFromApi() async {
     final client = SystemProxy.createClient();
     try {
       final response = await client
@@ -67,6 +78,46 @@ class UpdateService {
       client.close();
     }
   }
+
+  /// 解析 Releases Atom feed 的最新 entry。
+  /// Atom 不提供资产大小，但资产名由发布脚本固定生成，可直接拼下载地址。
+  static UpdateInfo parseAtom(String xml, {required String current}) {
+    final entryMatch = RegExp(
+      r'<entry>(.*?)</entry>',
+      dotAll: true,
+    ).firstMatch(xml);
+    if (entryMatch == null) throw Exception('Releases feed 里没有 entry');
+    final entry = entryMatch.group(1) ?? '';
+    final linkMatch = RegExp(r'<link[^>]*href="([^"]*/releases/tag/([^"]+))"')
+        .firstMatch(entry);
+    if (linkMatch == null) throw Exception('Releases feed 里没有 tag');
+    final releaseUrl = linkMatch.group(1)!;
+    final tag = linkMatch.group(2)!;
+    final contentMatch = RegExp(
+      r'<content[^>]*>(.*?)</content>',
+      dotAll: true,
+    ).firstMatch(entry);
+    final html = _unescapeHtml(contentMatch?.group(1) ?? '');
+    final notes = cleanNotes(html.replaceAll(RegExp(r'<[^>]+>'), ' '));
+    final base = 'https://github.com/$repo/releases/download/$tag';
+    return UpdateInfo(
+      current: current,
+      latest: tag,
+      hasUpdate: isNewer(tag, current),
+      releaseUrl: releaseUrl,
+      notes: notes,
+      apkUrl: '$base/app-release.apk',
+      windowsZipUrl: '$base/rankumi-$tag-windows-x64.zip',
+      checksumsUrl: '$base/sha256sums.txt',
+    );
+  }
+
+  static String _unescapeHtml(String input) => input
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&#39;', "'")
+      .replaceAll('&amp;', '&');
 
   /// 供测试使用的纯解析函数。
   static UpdateInfo parseRelease(

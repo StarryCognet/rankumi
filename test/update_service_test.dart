@@ -37,6 +37,36 @@ void main() {
     expect(info.notes, isNot(contains('##')));
   });
 
+  test('Atom feed 解析最新 release（API 限流时的回退）', () {
+    const xml = '''
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <link rel="alternate" type="text/html" href="https://github.com/StarryCognet/rankumi/releases/tag/v0.3.0"/>
+    <title>Rankumi · 番谱 v0.3.0</title>
+    <content type="html">&lt;h1&gt;Rankumi v0.3.0&lt;/h1&gt;&lt;ul&gt;&lt;li&gt;&lt;strong&gt;新功能&lt;/strong&gt;：应用内更新&lt;/li&gt;&lt;/ul&gt;</content>
+  </entry>
+  <entry>
+    <link rel="alternate" type="text/html" href="https://github.com/StarryCognet/rankumi/releases/tag/v0.2.1"/>
+    <title>old</title>
+    <content type="html">old</content>
+  </entry>
+</feed>''';
+    final info = UpdateService.parseAtom(xml, current: '0.2.1');
+    expect(info.latest, 'v0.3.0');
+    expect(info.hasUpdate, isTrue);
+    expect(info.releaseUrl, endsWith('/releases/tag/v0.3.0'));
+    expect(
+      info.apkUrl,
+      'https://github.com/StarryCognet/rankumi/releases/download/v0.3.0/app-release.apk',
+    );
+    expect(
+      info.windowsZipUrl,
+      'https://github.com/StarryCognet/rankumi/releases/download/v0.3.0/rankumi-v0.3.0-windows-x64.zip',
+    );
+    expect(info.checksumsUrl, endsWith('/sha256sums.txt'));
+    expect(info.notes, contains('新功能'));
+  });
+
   test('版本比较', () {
     expect(UpdateService.isNewer('v0.3.0', '0.2.1'), isTrue);
     expect(UpdateService.isNewer('v0.2.1', '0.2.1'), isFalse);
