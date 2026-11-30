@@ -1,6 +1,8 @@
 # Rankumi · 番谱
 
 > 看过的番，终有一谱。
+>
+> 仓库：<https://github.com/StarryCognet/rankumi>（私有）
 
 把 Bangumi 收藏和 B 站番剧放进同一张谱：**分级 S/A/B、数字 1→N、评分分组、两两对决**，排完导出 PNG / JSON。
 

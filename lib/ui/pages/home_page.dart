@@ -483,7 +483,6 @@ class _BoardCard extends StatelessWidget {
                   ),
                 ),
               ],
-              const Spacer(),
               const SizedBox(height: 14),
               Row(
                 children: [

@@ -2,6 +2,7 @@
 
 > 更新时间：2026-11-30（第二轮）
 > 路径：`E:\DSHub\Rankumi`
+> 仓库：`https://github.com/StarryCognet/rankumi`（私有，`main` 分支）
 > 当前状态：**本地版功能闭环**。骨架、数据层、状态层、首页、四种模式、选番页、设置/登录、PNG/JSON 导出全部实现；登录默认走**个人令牌**（无需注册 OAuth 应用）；`flutter analyze` 无 error/warning，只剩 5 条 window_manager legacy 弃用提示；`flutter test` 16/16；Windows debug 构建成功并启动通过；Android debug APK 构建成功（`build/app/outputs/flutter-apk/app-debug.apk`）。
 
 ## 1. 产品与命名
@@ -117,6 +118,8 @@ test/
 5. 导出三件套 + `export_page.dart`：1080/1440 宽、2–6 列、亮暗、评分/名次/水印开关；实时预览；PNG 超过约 12000px 自动分页；桌面另存为、Android 存相册/分享；JSON 导入导出。
 6. Android 清单：`INTERNET`、`WRITE_EXTERNAL_STORAGE (maxSdk 29)`、`requestLegacyExternalStorage`；应用名改成「番谱」。
 7. 测试：tier / rank / duel / JSON 往返 / 导出排版，共 16 个用例，全部通过。
+8. **首页空白修复**：`_BoardCard` 的 Column 里用了 `Spacer()`，但卡片在 `Wrap` 的 `SizedBox(width: …)` 中高度无界，`RenderFlex` 布局直接失败。改成固定 `SizedBox(height: 14)` 后首页正常渲染（已截图验证）。
+9. GitHub：仓库 `StarryCognet/rankumi`（私有）。本机 git 推送 schannel 握手失败，已设仓库级 `http.sslBackend=openssl`；首次推送用了显式代理。
 
 ## 6. 关键设计约束（别改坏）
 
