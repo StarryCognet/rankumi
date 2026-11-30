@@ -40,6 +40,8 @@ class AppState extends ChangeNotifier {
   List<Board> boards = [];
   String? username;
   String themeMode = 'system';
+  String themeStyle = 'vivid';
+  int themeSeed = 0xFFFF7A59;
   bool initialized = false;
   bool refreshingSession = false;
 
@@ -69,6 +71,10 @@ class AppState extends ChangeNotifier {
 
   Future<void> init() async {
     themeMode = await settings.get(SettingsRepository.themeMode) ?? 'system';
+    themeStyle = await settings.get(SettingsRepository.themeStyle) ?? 'vivid';
+    themeSeed =
+        int.tryParse(await settings.get(SettingsRepository.themeSeed) ?? '') ??
+        0xFFFF7A59;
     username = await settings.get(SettingsRepository.lastUsername);
 
     final savedWeb = await secure.readWebSession();
@@ -198,6 +204,18 @@ class AppState extends ChangeNotifier {
   Future<void> setThemeMode(String mode) async {
     themeMode = mode;
     await settings.set(SettingsRepository.themeMode, mode);
+    notifyListeners();
+  }
+
+  Future<void> setThemeStyle(String style) async {
+    themeStyle = style;
+    await settings.set(SettingsRepository.themeStyle, style);
+    notifyListeners();
+  }
+
+  Future<void> setThemeSeed(int seed) async {
+    themeSeed = seed;
+    await settings.set(SettingsRepository.themeSeed, '$seed');
     notifyListeners();
   }
 

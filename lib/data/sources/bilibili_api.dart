@@ -41,10 +41,12 @@ class BilibiliApi {
     int type = 1,
     int sort = 0,
     int order = 3,
+    bool forceRefresh = false,
   }) async {
     final cacheKey = '$page|$pageSize|$year|$area|$type|$sort|$order';
     final cached = _pageCache[cacheKey];
-    if (cached != null &&
+    if (!forceRefresh &&
+        cached != null &&
         DateTime.now().difference(cached.$1) < const Duration(minutes: 30)) {
       return cached.$2;
     }

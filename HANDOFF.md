@@ -3,7 +3,7 @@
 > 更新时间：2026-11-30（第三轮）
 > 路径：`E:\DSHub\Rankumi`
 > 仓库：`https://github.com/StarryCognet/rankumi`（私有，`main` 分支）
-> 当前状态：**本地版功能闭环，UI 已整体换成 prism_ui（iOS 风格）**。登录默认「Bangumi 邮箱 + 密码」，自动处理图形验证码，**不保存密码、只保存 cookie**；个人令牌作为兜底。首页未登录也能用，登录只用于更方便地导入自己的（含私密）收藏。`flutter analyze` 无 error/warning；`flutter test` 18/18；Windows debug 构建成功；Android debug APK 构建成功（`build/app/outputs/flutter-apk/app-debug.apk`）。
+> 当前状态：**本地版功能闭环，产品化界面完成**。UI 全量 prism_ui（iOS 风格），底部悬浮 Dock（我的谱/探索/设置）+ 探索页 + 6 套配色 × 4 种风格主题；登录默认邮箱密码 + 图形验证码（只存 cookie）；真实账号 555 部收藏导入验证成功。`flutter analyze` 无 error/warning；`flutter test` 18/18；Windows/Android release 构建成功；v0.2.0 已发布 GitHub Release。
 
 ## 1. 产品与命名
 
@@ -132,6 +132,9 @@ test/
 8. 测试增至 **18 个**（新增收藏 HTML 解析 2 个）。
 9. **首页空白修复**：旧 `_BoardCard` 的 `Spacer()` 在无界高度里导致 `RenderFlex` 失败；新列表结构不再有该问题。
 10. GitHub：`StarryCognet/rankumi`（私有）。本机 git 推送 schannel 握手失败，已设仓库级 `http.sslBackend=openssl`。
+11. **产品化导航**：`AppShell` 用 `NavigationDock` 做底部悬浮 Tab（我的谱/探索/设置）；首页拆成 `HomeTab`，设置拆成 `SettingsTab`，新增 `ExploreTab`（收藏导入、B 站热门横滑、搜索入口）。所有 Tab 内容补 `contentTopPadding`/`bottomInset`。
+12. **主题系统**：6 套配色（珊瑚/海盐/抹茶/葡萄/樱花/石墨）× 4 种风格（鲜明/柔和/沉浸/单色）× 浅色/深色/跟随系统；持久化到 settings（`theme_mode/theme_style/theme_seed`）。
+13. **网络优化**：收藏 10 分钟内存缓存、五种状态并发拉取、TLS/HTTP 读取失败自动重建 HttpClient 重试、B 站 `forceRefresh`、搜索 5 分钟缓存；实测 555 部「看过」导入成功，二次打开 2 秒内命中缓存。
 
 ## 6. 关键设计约束（别改坏）
 

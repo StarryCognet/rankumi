@@ -12,16 +12,39 @@ import '../../data/sources/bangumi_web_session.dart';
 import '../../state/app_state.dart';
 import '../dialogs.dart';
 import '../glyphs.dart';
+import '../theme.dart';
 
 /// 设置与登录：邮箱密码优先，个人令牌兜底；另有用户名导入、主题、关于。
-class SettingsPage extends StatefulWidget {
+class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
   @override
-  State<SettingsPage> createState() => _SettingsPageState();
+  Widget build(BuildContext context) {
+    return PrismScaffold(
+      bar: PreferredSize(
+        preferredSize: const Size.fromHeight(pageToolbarHeight),
+        child: AppBar(
+          leading: IconButton(
+            icon: const GlyphIcon(Glyphs.chevronBack),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          title: const Text('设置与登录'),
+        ),
+      ),
+      body: const SettingsTab(),
+    );
+  }
 }
 
-class _SettingsPageState extends State<SettingsPage> {
+/// 「设置」Tab：由 AppShell 直接承载，不含自己的 AppBar。
+class SettingsTab extends StatefulWidget {
+  const SettingsTab({super.key});
+
+  @override
+  State<SettingsTab> createState() => _SettingsTabState();
+}
+
+class _SettingsTabState extends State<SettingsTab> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _username = TextEditingController();
@@ -136,295 +159,392 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final scheme = context.colorScheme;
-    return PrismScaffold(
-      bar: PreferredSize(
-        preferredSize: const Size.fromHeight(pageToolbarHeight),
-        child: AppBar(
-          leading: IconButton(
-            icon: const GlyphIcon(Glyphs.chevronBack),
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-          title: const Text('设置与登录'),
-        ),
+    return ListView(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        context.contentTopPadding + 8,
+        16,
+        context.bottomInset + 32,
       ),
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          context.contentTopPadding + 8,
-          16,
-          context.bottomInset + 32,
+      children: [
+        Surface(
+          color: SurfaceLevel.card.colorOf(scheme),
+          shape: AppShape.xl,
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: scheme.primary.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
+                      ),
+                      child: GlyphIcon(
+                        app.isLoggedIn ? Glyphs.check : AppGlyphs.person,
+                        size: 22,
+                        color: scheme.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            app.displayUser,
+                            style: AppTextStyle.headline.of(context),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            app.isLoggedIn
+                                ? '已登录，可以导入私密收藏'
+                                : '未登录也能用；登录只是为了更方便导入自己的收藏',
+                            style: AppTextStyle.caption1
+                                .of(context)
+                                .copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (app.isLoggedIn)
+                      TextButton(
+                        onPressed: _busy ? null : _logout,
+                        child: Text(
+                          '退出',
+                          style: TextStyle(color: scheme.error),
+                        ),
+                      ),
+                  ],
+                ),
+                if (_busy) ...[
+                  const SizedBox(height: 12),
+                  const LinearProgressIndicator(),
+                ],
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  Surface(
+                    color: scheme.error.withValues(alpha: 0.10),
+                    shape: AppShape.sm,
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Text(
+                        _error!,
+                        style: AppTextStyle.footnote
+                            .of(context)
+                            .copyWith(color: scheme.error),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
-        children: [
-          Surface(
-            color: SurfaceLevel.card.colorOf(scheme),
-            shape: AppShape.xl,
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        const SizedBox(height: 16),
+        if (!app.isLoggedIn)
+          generateSection(
+            title: '邮箱密码登录',
+            footer: '密码只用于这次登录，不会保存在本机；登录后只保存 cookie。',
+            items: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                child: TextField(
+                  controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(hintText: 'Bangumi 邮箱'),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+                child: SecretTextFormField(
+                  controller: _password,
+                  decoration: const InputDecoration(hintText: '密码'),
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => _login(),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                child: Row(
+                  children: [
+                    FilledButton(
+                      onPressed: _busy ? null : _login,
+                      child: const Text('登录 Bangumi'),
+                    ),
+                    const SizedBox(width: 10),
+                    TextButton(
+                      onPressed: _busy ? null : _loginWithToken,
+                      child: const Text('用个人令牌'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        if (app.isLoggedIn)
+          generateSection(
+            title: '账号',
+            items: [
+              DecorationListItem(
+                leading: const GlyphIcon(AppGlyphs.lock),
+                title: const Text('登录状态'),
+                subtitle: Text(
+                  app.webSession.isLoggedIn ? '邮箱密码登录（cookie 会话）' : '个人令牌',
+                ),
+                onPressed: () {},
+              ),
+              DecorationListItem(
+                leading: const GlyphIcon(AppGlyphs.refresh),
+                title: const Text('刷新登录状态'),
+                onPressed: _busy
+                    ? null
+                    : () => _run(() async {
+                        final app = context.read<AppState>();
+                        final ok = await app.webSession.verify();
+                        if (ok == false) await app.logout();
+                      }),
+              ),
+            ],
+          ),
+        const SizedBox(height: 16),
+        generateSection(
+          title: '用户名导入',
+          footer: '公开收藏可以直接按用户名读取；私密收藏需要先登录。',
+          items: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Row(
                 children: [
-                  Row(
+                  Expanded(
+                    child: TextField(
+                      controller: _username,
+                      decoration: const InputDecoration(
+                        hintText: 'Bangumi 用户名，例如 sai',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: _saveUsername,
+                    child: const Text('保存'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        generateSection(
+          title: '外观',
+          items: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: SegmentedControl<String>(
+                  segments: const [
+                    ('system', '跟随系统'),
+                    ('light', '浅色'),
+                    ('dark', '深色'),
+                  ],
+                  value: app.themeMode,
+                  onChanged: app.setThemeMode,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '配色',
+                  style: AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: scheme.onSurfaceVariant),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Wrap(
+                spacing: 14,
+                runSpacing: 12,
+                children: [
+                  for (final preset in kThemePresets)
+                    _ThemeSwatch(
+                      preset: preset,
+                      selected:
+                          app.themeStyle == preset.style.name &&
+                          app.themeSeed == preset.seed.toARGB32(),
+                      onTap: () {
+                        app.setThemeStyle(preset.style.name);
+                        app.setThemeSeed(preset.seed.toARGB32());
+                      },
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '风格',
+                  style: AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: scheme.onSurfaceVariant),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: SegmentedControl<String>(
+                  segments: const [
+                    ('vivid', '鲜明'),
+                    ('soft', '柔和'),
+                    ('tinted', '沉浸'),
+                    ('monochrome', '单色'),
+                  ],
+                  value: app.themeStyle,
+                  onChanged: app.setThemeStyle,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              child: Surface(
+                color: scheme.surfaceContainerHigh,
+                shape: AppShape.md,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
                     children: [
                       Container(
-                        width: 44,
-                        height: 44,
+                        width: 34,
+                        height: 34,
                         decoration: BoxDecoration(
-                          color: scheme.primary.withValues(alpha: 0.12),
+                          color: scheme.primary,
                           shape: BoxShape.circle,
                         ),
                         child: GlyphIcon(
-                          app.isLoggedIn ? Glyphs.check : AppGlyphs.person,
-                          size: 22,
-                          color: scheme.primary,
+                          Glyphs.check,
+                          size: 18,
+                          color: scheme.onPrimary,
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              app.displayUser,
-                              style: AppTextStyle.headline.of(context),
+                              '主题预览',
+                              style: AppTextStyle.subheadline.of(
+                                context,
+                                emphasized: true,
+                              ),
                             ),
-                            const SizedBox(height: 2),
                             Text(
-                              app.isLoggedIn
-                                  ? '已登录，可以导入私密收藏'
-                                  : '未登录也能用；登录只是为了更方便导入自己的收藏',
-                              style: AppTextStyle.caption1
+                              '配色和风格会应用到所有页面',
+                              style: AppTextStyle.caption2
                                   .of(context)
                                   .copyWith(color: scheme.onSurfaceVariant),
                             ),
                           ],
                         ),
                       ),
-                      if (app.isLoggedIn)
-                        TextButton(
-                          onPressed: _busy ? null : _logout,
-                          child: Text(
-                            '退出',
-                            style: TextStyle(color: scheme.error),
-                          ),
-                        ),
+                      const Chip(label: '标签', selected: true),
                     ],
                   ),
-                  if (_busy) ...[
-                    const SizedBox(height: 12),
-                    const LinearProgressIndicator(),
-                  ],
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    Surface(
-                      color: scheme.error.withValues(alpha: 0.10),
-                      shape: AppShape.sm,
-                      child: Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: Text(
-                          _error!,
-                          style: AppTextStyle.footnote
-                              .of(context)
-                              .copyWith(color: scheme.error),
-                        ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        generateSection(
+          title: '关于',
+          items: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+              child: Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: scheme.primary,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      '谱',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                        color: scheme.onPrimary,
                       ),
                     ),
-                  ],
+                  ),
+                  const SizedBox(width: 10),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        kAppFullName,
+                        style: AppTextStyle.subheadline.of(
+                          context,
+                          emphasized: true,
+                        ),
+                      ),
+                      Text(
+                        '版本 $kAppVersion',
+                        style: AppTextStyle.caption2
+                            .of(context)
+                            .copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: 16),
-          if (!app.isLoggedIn)
-            generateSection(
-              title: '邮箱密码登录',
-              footer: '密码只用于这次登录，不会保存在本机；登录后只保存 cookie。',
-              items: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-                  child: TextField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(hintText: 'Bangumi 邮箱'),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-                  child: SecretTextFormField(
-                    controller: _password,
-                    decoration: const InputDecoration(hintText: '密码'),
-                    textInputAction: TextInputAction.done,
-                    onFieldSubmitted: (_) => _login(),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                  child: Row(
-                    children: [
-                      FilledButton(
-                        onPressed: _busy ? null : _login,
-                        child: const Text('登录 Bangumi'),
-                      ),
-                      const SizedBox(width: 10),
-                      TextButton(
-                        onPressed: _busy ? null : _loginWithToken,
-                        child: const Text('用个人令牌'),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+              child: Text(
+                '$kSlogan 数据保存在本机 SQLite，导出 JSON 可跨设备迁移。',
+                style: AppTextStyle.caption1
+                    .of(context)
+                    .copyWith(color: scheme.onSurfaceVariant),
+              ),
             ),
-          if (app.isLoggedIn)
-            generateSection(
-              title: '账号',
-              items: [
-                DecorationListItem(
-                  leading: const GlyphIcon(AppGlyphs.lock),
-                  title: const Text('登录状态'),
-                  subtitle: Text(
-                    app.webSession.isLoggedIn ? '邮箱密码登录（cookie 会话）' : '个人令牌',
-                  ),
-                  onPressed: () {},
-                ),
-                DecorationListItem(
-                  leading: const GlyphIcon(AppGlyphs.refresh),
-                  title: const Text('刷新登录状态'),
-                  onPressed: _busy
-                      ? null
-                      : () => _run(() async {
-                          final app = context.read<AppState>();
-                          final ok = await app.webSession.verify();
-                          if (ok == false) await app.logout();
-                        }),
-                ),
-              ],
+            DecorationListItem(
+              leading: const GlyphIcon(AppGlyphs.link),
+              title: const Text('Bangumi 主页'),
+              onPressed: () => launchUrl(
+                Uri.parse('https://bgm.tv'),
+                mode: LaunchMode.externalApplication,
+              ),
             ),
-          const SizedBox(height: 16),
-          generateSection(
-            title: '用户名导入',
-            footer: '公开收藏可以直接按用户名读取；私密收藏需要先登录。',
-            items: [
+            if (_dbPath != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _username,
-                        decoration: const InputDecoration(
-                          hintText: 'Bangumi 用户名，例如 sai',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton(
-                      onPressed: _saveUsername,
-                      child: const Text('保存'),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          generateSection(
-            title: '外观',
-            items: [
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: SegmentedControl<String>(
-                    segments: const [
-                      ('system', '跟随系统'),
-                      ('light', '浅色'),
-                      ('dark', '深色'),
-                    ],
-                    value: app.themeMode,
-                    onChanged: app.setThemeMode,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          generateSection(
-            title: '关于',
-            items: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: scheme.primary,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        '谱',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w900,
-                          color: scheme.onPrimary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          kAppFullName,
-                          style: AppTextStyle.subheadline.of(
-                            context,
-                            emphasized: true,
-                          ),
-                        ),
-                        Text(
-                          '版本 $kAppVersion',
-                          style: AppTextStyle.caption2
-                              .of(context)
-                              .copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
                 child: Text(
-                  '$kSlogan 数据保存在本机 SQLite，导出 JSON 可跨设备迁移。',
-                  style: AppTextStyle.caption1
+                  '数据文件：$_dbPath',
+                  style: AppTextStyle.caption2
                       .of(context)
                       .copyWith(color: scheme.onSurfaceVariant),
                 ),
               ),
-              DecorationListItem(
-                leading: const GlyphIcon(AppGlyphs.link),
-                title: const Text('Bangumi 主页'),
-                onPressed: () => launchUrl(
-                  Uri.parse('https://bgm.tv'),
-                  mode: LaunchMode.externalApplication,
-                ),
-              ),
-              if (_dbPath != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-                  child: Text(
-                    '数据文件：$_dbPath',
-                    style: AppTextStyle.caption2
-                        .of(context)
-                        .copyWith(color: scheme.onSurfaceVariant),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -498,6 +618,65 @@ class _TokenSheetState extends State<_TokenSheet> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ThemeSwatch extends StatelessWidget {
+  const _ThemeSwatch({
+    required this.preset,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final ThemePreset preset;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    final checkColor = preset.seed.computeLuminance() > 0.6
+        ? const Color(0xFF1B1C1F)
+        : const Color(0xFFFFFFFF);
+    return PressRegion(
+      onTap: onTap,
+      shape: AppShape.md,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: preset.seed,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: selected ? scheme.onSurface : const Color(0x00000000),
+                  width: 2,
+                ),
+              ),
+              child: selected
+                  ? GlyphIcon(Glyphs.check, size: 18, color: checkColor)
+                  : null,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              preset.name,
+              style: AppTextStyle.caption2
+                  .of(context)
+                  .copyWith(
+                    color: selected
+                        ? scheme.onSurface
+                        : scheme.onSurfaceVariant,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  ),
+            ),
+          ],
+        ),
       ),
     );
   }

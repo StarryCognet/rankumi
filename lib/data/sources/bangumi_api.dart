@@ -7,6 +7,7 @@ class BangumiApi {
   BangumiApi({JsonHttp? http}) : _http = http ?? JsonHttp();
 
   final JsonHttp _http;
+  final Map<String, (DateTime, List<AnimeRef>)> _searchCache = {};
   String? _token;
 
   void setToken(String? token) => _token = token;
@@ -19,9 +20,20 @@ class BangumiApi {
       _token == null ? null : {'Authorization': 'Bearer $_token'};
 
   /// 搜索动画条目（type=2）。返回的条目已归一成 AnimeRef。
-  Future<List<AnimeRef>> search(String keyword, {int limit = 20}) async {
+  Future<List<AnimeRef>> search(
+    String keyword, {
+    int limit = 20,
+    bool force = false,
+  }) async {
     final trimmed = keyword.trim();
     if (trimmed.isEmpty) return [];
+    final cacheKey = '${trimmed.toLowerCase()}|$limit';
+    final cached = _searchCache[cacheKey];
+    if (!force &&
+        cached != null &&
+        DateTime.now().difference(cached.$1) < const Duration(minutes: 5)) {
+      return cached.$2;
+    }
     final data = await _http.postJson(
       Uri.parse('$kBangumiApiBase/v0/search/subjects'),
       headers: _authHeaders,
@@ -34,12 +46,14 @@ class BangumiApi {
     );
     final list = (data is Map<String, dynamic> ? data['data'] : data) as List?;
     if (list == null) return [];
-    return list
+    final result = list
         .whereType<Map<String, dynamic>>()
         .map(_subjectToRef)
         .whereType<AnimeRef>()
         .take(limit)
         .toList();
+    _searchCache[cacheKey] = (DateTime.now(), result);
+    return result;
   }
 
   Future<AnimeRef?> getSubject(int id) async {

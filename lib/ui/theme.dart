@@ -8,14 +8,81 @@ import '../core/constants.dart';
 const Color kBrandSeed = Color(0xFFFF7A59);
 const Color kBrandAmber = Color(0xFFFFC857);
 
-ThemeData buildPrismTheme(Brightness brightness) {
-  final dark = brightness == Brightness.dark;
+/// 一套「配色 + 风格」的外观预设。
+class ThemePreset {
+  const ThemePreset({
+    required this.id,
+    required this.name,
+    required this.seed,
+    required this.style,
+  });
+
+  final String id;
+  final String name;
+  final Color seed;
+  final ColorStyle style;
+}
+
+const List<ThemePreset> kThemePresets = [
+  ThemePreset(
+    id: 'coral',
+    name: '珊瑚',
+    seed: Color(0xFFFF7A59),
+    style: ColorStyle.vivid,
+  ),
+  ThemePreset(
+    id: 'ocean',
+    name: '海盐',
+    seed: Color(0xFF3A86FF),
+    style: ColorStyle.soft,
+  ),
+  ThemePreset(
+    id: 'matcha',
+    name: '抹茶',
+    seed: Color(0xFF34C77B),
+    style: ColorStyle.tinted,
+  ),
+  ThemePreset(
+    id: 'grape',
+    name: '葡萄',
+    seed: Color(0xFF8B5CF6),
+    style: ColorStyle.vivid,
+  ),
+  ThemePreset(
+    id: 'sakura',
+    name: '樱花',
+    seed: Color(0xFFFF6FA5),
+    style: ColorStyle.soft,
+  ),
+  ThemePreset(
+    id: 'graphite',
+    name: '石墨',
+    seed: Color(0xFF8E8E93),
+    style: ColorStyle.monochrome,
+  ),
+];
+
+ThemePreset presetById(String id) => kThemePresets.firstWhere(
+  (preset) => preset.id == id,
+  orElse: () => kThemePresets.first,
+);
+
+ColorStyle colorStyleOf(String name) => ColorStyle.values.firstWhere(
+  (style) => style.name == name,
+  orElse: () => ColorStyle.vivid,
+);
+
+ThemeData buildPrismTheme(
+  Brightness brightness, {
+  String style = 'vivid',
+  int seed = 0xFFFF7A59,
+}) {
   return ThemeData(
     brightness: brightness,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: kBrandSeed,
+      seedColor: Color(seed),
       brightness: brightness,
-      style: dark ? ColorStyle.vivid : ColorStyle.soft,
+      style: colorStyleOf(style),
     ),
     fontFamilyFallback: kCjkFallback,
   );

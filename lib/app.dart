@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'core/constants.dart';
 import 'state/app_state.dart';
-import 'ui/pages/home_page.dart';
+import 'ui/shell/app_shell.dart';
 import 'ui/theme.dart';
 
 class RankumiApp extends StatelessWidget {
@@ -16,8 +16,16 @@ class RankumiApp extends StatelessWidget {
     return PrismApp(
       title: kAppFullName,
       debugShowCheckedModeBanner: false,
-      theme: buildPrismTheme(Brightness.light),
-      darkTheme: buildPrismTheme(Brightness.dark),
+      theme: buildPrismTheme(
+        Brightness.light,
+        style: app.themeStyle,
+        seed: app.themeSeed,
+      ),
+      darkTheme: buildPrismTheme(
+        Brightness.dark,
+        style: app.themeStyle,
+        seed: app.themeSeed,
+      ),
       themeMode: switch (app.themeMode) {
         'light' => ThemeMode.light,
         'dark' => ThemeMode.dark,
@@ -30,7 +38,7 @@ class RankumiApp extends StatelessWidget {
         final size = MediaQuery.sizeOf(context);
         return ViewScope(size: size, isMobile: size.width < 700, child: child!);
       },
-      home: const HomePage(),
+      home: const AppShell(),
     );
   }
 }

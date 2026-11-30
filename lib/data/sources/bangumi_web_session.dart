@@ -62,8 +62,10 @@ class BangumiWebSession {
       'AppleWebKit/537.36 (KHTML, like Gecko) '
       'Chrome/131.0.0.0 Safari/537.36';
 
-  final HttpClient _client;
+  HttpClient _client;
   final Map<String, String> _cookies = {};
+  final Map<String, _CollectionCache> _collectionCache = {};
+  static const Duration _cacheTtl = Duration(minutes: 10);
   String? _username;
   String? _pendingFormhash;
 
@@ -78,11 +80,13 @@ class BangumiWebSession {
     _cookies
       ..clear()
       ..addAll(cookies);
+    _collectionCache.clear();
     _username = username;
   }
 
   void clear() {
     _cookies.clear();
+    _collectionCache.clear();
     _username = null;
   }
 
@@ -103,6 +107,7 @@ class BangumiWebSession {
     // 首次登录或没有未完成的表单：重新建立会话与 formhash。
     if (_pendingFormhash == null || captcha == null) {
       _cookies.clear();
+      _collectionCache.clear();
       _username = null;
       _pendingFormhash = null;
       final stamp = DateTime.now().millisecondsSinceEpoch;
@@ -194,39 +199,86 @@ class BangumiWebSession {
   Future<List<AnimeRef>> fetchCollections({
     String? status,
     int maxPages = 60,
+    bool force = false,
     void Function(int loaded, String? currentStatus)? onProgress,
   }) async {
     if (_username == null || _username!.isEmpty) {
       throw AuthException('先登录 Bangumi，或填写用户名。');
     }
+    final key = '${_username!}|${status ?? 'all'}';
+    final cached = _collectionCache[key];
+    if (!force &&
+        cached != null &&
+        DateTime.now().difference(cached.at) < _cacheTtl) {
+      return cached.items;
+    }
+
     final statuses = status == null ? BangumiWebStatus.all : [status];
     final result = <AnimeRef>[];
     final seen = <int>{};
-    for (final current in statuses) {
-      for (var page = 1; page <= maxPages; page++) {
-        final uri = Uri.parse(
-          '$_base/anime/list/$_username/$current?page=$page',
-        );
-        final response = await _request('GET', uri);
-        if (response.body.contains('id="loginForm"') ||
-            response.body.contains('columnsLogin')) {
-          throw AuthException('登录已失效，请重新输入邮箱密码。');
-        }
-        final items = parseCollectionPage(response.body);
-        if (items.isEmpty) break;
-        var fresh = 0;
-        for (final item in items) {
+    if (statuses.length > 1) {
+      // 五种状态并发拉取，首屏明显更快；每页仍按顺序抓。
+      final lists = await Future.wait(
+        statuses.map((current) => _fetchStatus(current, maxPages, onProgress)),
+      );
+      for (final list in lists) {
+        for (final item in list) {
           final id = item.bangumiId;
           if (id != null && !seen.add(id)) continue;
           result.add(item);
-          fresh++;
         }
-        onProgress?.call(result.length, current);
-        if (fresh == 0) break;
-        await Future<void>.delayed(const Duration(milliseconds: 90));
+      }
+    } else {
+      final list = await _fetchStatus(statuses.first, maxPages, onProgress);
+      for (final item in list) {
+        final id = item.bangumiId;
+        if (id != null && !seen.add(id)) continue;
+        result.add(item);
       }
     }
+    _collectionCache[key] = _CollectionCache(result, DateTime.now());
     return result;
+  }
+
+  Future<List<AnimeRef>> _fetchStatus(
+    String status,
+    int maxPages,
+    void Function(int loaded, String? currentStatus)? onProgress,
+  ) async {
+    final items = <AnimeRef>[];
+    for (var page = 1; page <= maxPages; page++) {
+      final uri = Uri.parse('$_base/anime/list/$_username/$status?page=$page');
+      final response = await _getWithRetry(uri);
+      if (response.body.contains('id="loginForm"') ||
+          response.body.contains('columnsLogin')) {
+        throw AuthException('登录已失效，请重新输入邮箱密码。');
+      }
+      final pageItems = parseCollectionPage(response.body);
+      if (pageItems.isEmpty) break;
+      items.addAll(pageItems);
+      onProgress?.call(items.length, status);
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+    }
+    return items;
+  }
+
+  Future<_WebResponse> _getWithRetry(Uri uri, {int retries = 2}) async {
+    try {
+      return await _request('GET', uri);
+    } on AuthException {
+      rethrow;
+    } on ApiException catch (error) {
+      if (error.statusCode == 401 || error.statusCode == 403 || retries <= 0) {
+        rethrow;
+      }
+      // 代理偶尔会掐断 keep-alive 连接：换一个全新的 HttpClient 再试。
+      _client.close(force: true);
+      _client = SystemProxy.createHttpClient();
+      await Future<void>.delayed(
+        Duration(milliseconds: 500 + (2 - retries) * 500),
+      );
+      return _getWithRetry(uri, retries: retries - 1);
+    }
   }
 
   /// 解析 `#browserItemList` 里的收藏条目。公开页面和登录后的私有页面结构一致。
@@ -320,8 +372,14 @@ class BangumiWebSession {
       final HttpClientResponse response;
       try {
         response = await request.close();
+      } on HandshakeException catch (error) {
+        throw ApiException('TLS 握手失败（代理/网络不稳定）：${error.message}');
+      } on TlsException catch (error) {
+        throw ApiException('TLS 连接失败：${error.message}');
       } on SocketException catch (error) {
         throw ApiException('连接 Bangumi 失败：${error.message}');
+      } on HttpException catch (error) {
+        throw ApiException('网络连接失败：${error.message}');
       } on TimeoutException {
         throw ApiException('连接 Bangumi 超时，请检查网络后重试。');
       }
@@ -346,10 +404,15 @@ class BangumiWebSession {
         continue;
       }
 
-      final raw = await response.fold<List<int>>(
-        <int>[],
-        (buffer, chunk) => buffer..addAll(chunk),
-      );
+      final List<int> raw;
+      try {
+        raw = await response.fold<List<int>>(
+          <int>[],
+          (buffer, chunk) => buffer..addAll(chunk),
+        );
+      } on IOException catch (error) {
+        throw ApiException('读取 Bangumi 响应失败（连接被中断）：$error');
+      }
       if (response.statusCode >= 400) {
         throw ApiException(
           'Bangumi 页面请求失败（HTTP ${response.statusCode}）',
@@ -436,6 +499,13 @@ class BangumiWebSession {
     }
     return raw;
   }
+}
+
+class _CollectionCache {
+  _CollectionCache(this.items, this.at);
+
+  final List<AnimeRef> items;
+  final DateTime at;
 }
 
 class _WebResponse {

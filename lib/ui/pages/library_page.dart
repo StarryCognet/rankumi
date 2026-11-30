@@ -17,10 +17,17 @@ import 'settings_page.dart';
 /// 选番页：Bangumi 收藏、B 站番剧索引、Bangumi 搜索三个入口，
 /// 多选后通过 `Navigator.pop` 返回 `List<AnimeRef>`。
 class LibraryPage extends StatefulWidget {
-  const LibraryPage({super.key, this.existingKeys = const {}});
+  const LibraryPage({
+    super.key,
+    this.existingKeys = const {},
+    this.initialTab = 0,
+  });
 
   /// 已在谱里的去重键（`bgm:id` / `bili:id` / `title:标题`）。
   final Set<String> existingKeys;
+
+  /// 0 = Bangumi 收藏、1 = B 站、2 = 搜索。
+  final int initialTab;
 
   @override
   State<LibraryPage> createState() => _LibraryPageState();
@@ -66,9 +73,10 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   void initState() {
     super.initState();
+    _tab = widget.initialTab.clamp(0, 2).toInt();
     final app = context.read<AppState>();
     _username.text = app.webSession.username ?? app.username ?? '';
-    if (app.webSession.isLoggedIn) {
+    if (app.webSession.isLoggedIn && _tab == 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _loadCollections();
       });
@@ -86,7 +94,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   // ------------------------------------------------------------ 数据加载
 
-  Future<void> _loadCollections() async {
+  Future<void> _loadCollections({bool force = false}) async {
     final app = context.read<AppState>();
     final loggedIn = app.webSession.isLoggedIn;
     final username = _username.text.trim();
@@ -106,12 +114,13 @@ class _LibraryPageState extends State<LibraryPage> {
       if (loggedIn) {
         items = await app.webSession.fetchCollections(
           status: _webStatuses[_statusIndex],
+          force: force,
           onProgress: (loaded, current) {
             if (!mounted) return;
             final label = current == null
                 ? ''
                 : '（${BangumiWebStatus.labels[current] ?? ''}）';
-            setState(() => _collectionProgress = '已加载 $loaded 部$label');
+            setState(() => _collectionProgress = '$loaded 部$label');
           },
         );
       } else {
@@ -152,7 +161,7 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  Future<void> _loadBili({bool next = false}) async {
+  Future<void> _loadBili({bool next = false, bool force = false}) async {
     final app = context.read<AppState>();
     setState(() {
       _biliLoading = true;
@@ -472,7 +481,9 @@ class _LibraryPageState extends State<LibraryPage> {
                   ),
                   const SizedBox(width: 4),
                   FilledButton(
-                    onPressed: _collectionLoading ? null : _loadCollections,
+                    onPressed: _collectionLoading
+                        ? null
+                        : () => _loadCollections(force: true),
                     child: Text(_collectionLoading ? '加载中…' : '加载收藏'),
                   ),
                 ],
@@ -493,8 +504,8 @@ class _LibraryPageState extends State<LibraryPage> {
         if (_collectionError != null)
           _ErrorBox(
             message: _collectionError!,
-            onRetry: _loadCollections,
-            onLogin: _openSettings,
+            onRetry: () => _loadCollections(force: true),
+            onLogin: app.webSession.isLoggedIn ? null : _openSettings,
           ),
         Expanded(
           child: _collectionLoading && _collectionItems.isEmpty
@@ -560,7 +571,9 @@ class _LibraryPageState extends State<LibraryPage> {
                   TonalButton(
                     glyph: AppGlyphs.refresh,
                     label: _biliItems.isEmpty ? '加载索引' : '重新加载',
-                    onPressed: _biliLoading ? null : () => _loadBili(),
+                    onPressed: _biliLoading
+                        ? null
+                        : () => _loadBili(force: true),
                   ),
                 ],
               ),

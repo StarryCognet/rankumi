@@ -7,6 +7,8 @@ class SettingsRepository {
   final AppDatabase _db;
 
   static const String themeMode = 'theme_mode';
+  static const String themeStyle = 'theme_style';
+  static const String themeSeed = 'theme_seed';
   static const String lastUsername = 'last_username';
   static const String clientId = 'bangumi_client_id';
   static const String oauthRedirect = 'oauth_redirect';

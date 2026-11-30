@@ -12,8 +12,11 @@ Windows + Android，同一套 Flutter 代码。
 
 本地版功能闭环，界面已整体换成 [`prism_ui`](https://github.com/chen08209/prism_ui) 的 iOS 风格：
 
+- 底部悬浮 Dock（我的谱 / 探索 / 设置）+ 探索页（Bangumi 收藏、B 站热门、搜索）。
+- 主题系统：6 套配色 × 4 种风格 × 浅色/深色/跟随系统，全部持久化。
 - 首页、四种排序视图、选番页、设置、导出页全部使用 prism 组件。
 - 登录默认「邮箱 + 密码」，自动处理图形验证码；**不保存密码，只保存 cookie**。个人令牌作为兜底。
+- 网络层：收藏 10 分钟缓存、五种状态并发、TLS 失败自动换连接重试、B 站/搜索缓存。
 - 首页未登录也能用；登录只用于更方便地导入自己的（含私密）Bangumi 收藏。
 - 数据层、SQLite、撤销重做、PNG/JSON 导出保持原样。
 - `flutter analyze`：无 error/warning（仅 window_manager legacy 与少量 lint info）。
