@@ -219,7 +219,10 @@ class BangumiWebSession {
     if (statuses.length > 1) {
       // 五种状态并发拉取，首屏明显更快；每页仍按顺序抓。
       final lists = await Future.wait(
-        statuses.map((current) => _fetchStatus(current, maxPages, onProgress)),
+        statuses.map(
+          (current) =>
+              _fetchStatus(current, maxPages, onProgress, batchSize: 1),
+        ),
       );
       for (final list in lists) {
         for (final item in list) {
@@ -229,7 +232,12 @@ class BangumiWebSession {
         }
       }
     } else {
-      final list = await _fetchStatus(statuses.first, maxPages, onProgress);
+      final list = await _fetchStatus(
+        statuses.first,
+        maxPages,
+        onProgress,
+        batchSize: 3,
+      );
       for (final item in list) {
         final id = item.bangumiId;
         if (id != null && !seen.add(id)) continue;
@@ -243,21 +251,39 @@ class BangumiWebSession {
   Future<List<AnimeRef>> _fetchStatus(
     String status,
     int maxPages,
-    void Function(int loaded, String? currentStatus)? onProgress,
-  ) async {
+    void Function(int loaded, String? currentStatus)? onProgress, {
+    int batchSize = 1,
+  }) async {
     final items = <AnimeRef>[];
-    for (var page = 1; page <= maxPages; page++) {
-      final uri = Uri.parse('$_base/anime/list/$_username/$status?page=$page');
-      final response = await _getWithRetry(uri);
-      if (response.body.contains('id="loginForm"') ||
-          response.body.contains('columnsLogin')) {
-        throw AuthException('登录已失效，请重新输入邮箱密码。');
+    var page = 1;
+    while (page <= maxPages) {
+      final pages = <int>[
+        for (var i = 0; i < batchSize && page + i <= maxPages; i++) page + i,
+      ];
+      final responses = await Future.wait(
+        pages.map(
+          (current) => _getWithRetry(
+            Uri.parse('$_base/anime/list/$_username/$status?page=$current'),
+          ),
+        ),
+      );
+      var reachedEnd = false;
+      for (final response in responses) {
+        if (response.body.contains('id="loginForm"') ||
+            response.body.contains('columnsLogin')) {
+          throw AuthException('登录已失效，请重新输入邮箱密码。');
+        }
+        final pageItems = parseCollectionPage(response.body);
+        if (pageItems.isEmpty) {
+          reachedEnd = true;
+          break;
+        }
+        items.addAll(pageItems);
+        onProgress?.call(items.length, status);
       }
-      final pageItems = parseCollectionPage(response.body);
-      if (pageItems.isEmpty) break;
-      items.addAll(pageItems);
-      onProgress?.call(items.length, status);
-      await Future<void>.delayed(const Duration(milliseconds: 60));
+      if (reachedEnd) break;
+      page += pages.length;
+      await Future<void>.delayed(const Duration(milliseconds: 120));
     }
     return items;
   }

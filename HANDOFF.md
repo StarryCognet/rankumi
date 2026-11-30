@@ -134,7 +134,7 @@ test/
 10. GitHub：`StarryCognet/rankumi`（私有）。本机 git 推送 schannel 握手失败，已设仓库级 `http.sslBackend=openssl`。
 11. **产品化导航**：`AppShell` 用 `NavigationDock` 做底部悬浮 Tab（我的谱/探索/设置）；首页拆成 `HomeTab`，设置拆成 `SettingsTab`，新增 `ExploreTab`（收藏导入、B 站热门横滑、搜索入口）。所有 Tab 内容补 `contentTopPadding`/`bottomInset`。
 12. **主题系统**：6 套配色（珊瑚/海盐/抹茶/葡萄/樱花/石墨）× 4 种风格（鲜明/柔和/沉浸/单色）× 浅色/深色/跟随系统；持久化到 settings（`theme_mode/theme_style/theme_seed`）。
-13. **网络优化**：收藏 10 分钟内存缓存、五种状态并发拉取、TLS/HTTP 读取失败自动重建 HttpClient 重试、B 站 `forceRefresh`、搜索 5 分钟缓存；实测 555 部「看过」导入成功，二次打开 2 秒内命中缓存。
+13. **网络优化**：收藏 10 分钟内存缓存、五种状态并发拉取、TLS/HTTP 读取失败自动重建 HttpClient 重试、B 站 `forceRefresh`、搜索 5 分钟缓存；收藏分页 3 路并发后，实测 555 部「看过」首次导入约 12 秒，二次打开 2 秒内命中缓存；刷新保留旧列表。
 
 ## 6. 关键设计约束（别改坏）
 

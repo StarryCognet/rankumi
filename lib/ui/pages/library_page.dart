@@ -102,12 +102,15 @@ class _LibraryPageState extends State<LibraryPage> {
       setState(() => _collectionError = '先填一个 Bangumi 用户名，或先登录。');
       return;
     }
+    final keepItems = force && _collectionItems.isNotEmpty;
     setState(() {
       _collectionLoading = true;
-      _collectionLoaded = false;
       _collectionError = null;
       _collectionProgress = null;
-      _collectionItems = [];
+      if (!keepItems) {
+        _collectionLoaded = false;
+        _collectionItems = [];
+      }
     });
     try {
       final List<AnimeRef> items;
@@ -172,6 +175,7 @@ class _LibraryPageState extends State<LibraryPage> {
       final result = await app.bilibili.fetchIndexPage(
         page: page,
         pageSize: 24,
+        forceRefresh: force,
       );
       if (!mounted) return;
       setState(() {
@@ -501,6 +505,11 @@ class _LibraryPageState extends State<LibraryPage> {
             ],
           ),
         ),
+        if (_collectionLoading && _collectionItems.isNotEmpty)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: LinearProgressIndicator(minHeight: 3),
+          ),
         if (_collectionError != null)
           _ErrorBox(
             message: _collectionError!,
