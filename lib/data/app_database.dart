@@ -1,0 +1,122 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart';
+
+/// 用 SQLite 当文档库：整张榜单序列化成 JSON 存一行。
+/// 这样四种模式的复杂结构不用拆表，导入导出也天然一致。
+class AppDatabase {
+  AppDatabase(this.db);
+
+  final Database db;
+
+  static Future<AppDatabase> open() async {
+    final dir = await getApplicationSupportDirectory();
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    return openAt(p.join(dir.path, 'rankumi.db'));
+  }
+
+  /// 指定路径打开数据库；`:memory:` 用于测试。
+  static Future<AppDatabase> openAt(String path) async {
+    final db = await openDatabase(
+      path,
+      version: 1,
+      onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+      onCreate: _createSchema,
+    );
+    return AppDatabase(db);
+  }
+
+  static Future<void> _createSchema(Database db, int version) async {
+    await db.execute('''
+      CREATE TABLE boards(
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        mode TEXT NOT NULL,
+        data TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE settings(
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> upsertBoard(Map<String, dynamic> json) async {
+    await db.insert('boards', {
+      'id': json['id'],
+      'title': json['title'],
+      'mode': json['mode'],
+      'data': jsonEncode(json),
+      'updated_at': json['updatedAt'] ?? DateTime.now().millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<List<Map<String, dynamic>>> loadBoards() async {
+    final rows = await db.query('boards', orderBy: 'updated_at DESC');
+    return rows
+        .map((row) => jsonDecode(row['data'] as String) as Map<String, dynamic>)
+        .toList();
+  }
+
+  Future<Map<String, dynamic>?> loadBoard(String id) async {
+    final rows = await db.query('boards', where: 'id = ?', whereArgs: [id]);
+    if (rows.isEmpty) return null;
+    return jsonDecode(rows.first['data'] as String) as Map<String, dynamic>;
+  }
+
+  Future<void> deleteBoard(String id) async {
+    await db.delete('boards', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> setSetting(String key, String value) async {
+    await db.insert('settings', {
+      'key': key,
+      'value': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<String?> getSetting(String key) async {
+    final rows = await db.query(
+      'settings',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return rows.first['value'] as String?;
+  }
+
+  Future<Map<String, String>> allSettings() async {
+    final rows = await db.query('settings');
+    return {
+      for (final row in rows) row['key'] as String: row['value'] as String,
+    };
+  }
+
+  Future<void> close() async {
+    await db.close();
+  }
+
+  /// 仅用于排查：数据库文件路径。
+  static Future<String> databasePath() async {
+    final dir = await getApplicationSupportDirectory();
+    return p.join(dir.path, 'rankumi.db');
+  }
+
+  static Future<void> deleteDatabaseFile() async {
+    final dir = await getApplicationSupportDirectory();
+    final file = File(p.join(dir.path, 'rankumi.db'));
+    if (await file.exists()) {
+      await file.delete();
+    }
+  }
+}

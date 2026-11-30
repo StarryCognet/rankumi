@@ -1,0 +1,272 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+
+import '../core/errors.dart';
+import '../data/app_database.dart';
+import '../data/models/board.dart';
+import '../data/models/tier.dart';
+import '../data/repositories/board_repository.dart';
+import '../data/repositories/settings_repository.dart';
+import '../data/sources/bangumi_api.dart';
+import '../data/sources/bangumi_auth.dart';
+import '../data/sources/bilibili_api.dart';
+import '../data/sources/secure_store.dart';
+
+/// 全局状态：数据库、仓库、API、登录态、榜单列表。
+class AppState extends ChangeNotifier {
+  AppState({
+    required this.db,
+    required this.boardsRepo,
+    required this.settings,
+    required this.secure,
+    required this.bangumi,
+    required this.bilibili,
+    required this.auth,
+  });
+
+  final AppDatabase db;
+  final BoardRepository boardsRepo;
+  final SettingsRepository settings;
+  final SecureStore secure;
+  final BangumiApi bangumi;
+  final BilibiliApi bilibili;
+  final BangumiAuth auth;
+
+  List<Board> boards = [];
+  String? username;
+  String themeMode = 'system';
+  bool initialized = false;
+  bool refreshingSession = false;
+
+  bool get isLoggedIn => bangumi.hasToken;
+
+  /// 兼容旧调用点；登录不一定来自 OAuth。
+  bool get hasOAuthToken => isLoggedIn;
+
+  String get displayUser =>
+      (username == null || username!.isEmpty) ? '未登录' : username!;
+
+  static Future<AppState> bootstrap() async {
+    final db = await AppDatabase.open();
+    final state = AppState(
+      db: db,
+      boardsRepo: BoardRepository(db),
+      settings: SettingsRepository(db),
+      secure: SecureStore(),
+      bangumi: BangumiApi(),
+      bilibili: BilibiliApi(),
+      auth: BangumiAuth(),
+    );
+    await state.init();
+    return state;
+  }
+
+  Future<void> init() async {
+    themeMode = await settings.get(SettingsRepository.themeMode) ?? 'system';
+    username = await settings.get(SettingsRepository.lastUsername);
+
+    final token = await secure.accessToken();
+    if (token != null && token.isNotEmpty) {
+      bangumi.setToken(token);
+      await _refreshIfNeeded();
+    }
+
+    boards = await boardsRepo.loadAll();
+    if (boards.isEmpty) {
+      final demo = Board.demo();
+      await boardsRepo.save(demo);
+      boards = [demo];
+    }
+    boards.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    initialized = true;
+    notifyListeners();
+  }
+
+  Future<void> _refreshIfNeeded() async {
+    try {
+      if (!await auth.needsRefresh()) return;
+      final (clientId, clientSecret) = await secure.readClient();
+      if (clientId == null || clientSecret == null) return;
+      refreshingSession = true;
+      notifyListeners();
+      final bundle = await auth.refresh(
+        clientId: clientId,
+        clientSecret: clientSecret,
+      );
+      bangumi.setToken(bundle.accessToken);
+    } on AuthException {
+      // 刷新失败不致命：保留旧 token，等 401 时再提示重新登录。
+    } finally {
+      refreshingSession = false;
+      notifyListeners();
+    }
+  }
+
+  Future<Board> createBoard({
+    BoardMode mode = BoardMode.tier,
+    String title = '新的谱',
+    List<Tier>? tiers,
+  }) async {
+    final board = Board(title: title, mode: mode, tiers: tiers);
+    await boardsRepo.save(board);
+    boards.insert(0, board);
+    notifyListeners();
+    return board;
+  }
+
+  Future<void> addBoardFromJson(Map<String, dynamic> json) async {
+    final board = Board.fromJson(json);
+    await boardsRepo.save(board);
+    boards.removeWhere((b) => b.id == board.id);
+    boards.insert(0, board);
+    notifyListeners();
+  }
+
+  Future<void> saveBoard(Board board) async {
+    await boardsRepo.save(board);
+    final index = boards.indexWhere((b) => b.id == board.id);
+    if (index >= 0) {
+      boards[index] = board;
+    } else {
+      boards.insert(0, board);
+    }
+    boards.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    notifyListeners();
+  }
+
+  Future<void> deleteBoard(String id) async {
+    await boardsRepo.delete(id);
+    boards.removeWhere((b) => b.id == id);
+    notifyListeners();
+  }
+
+  Future<void> duplicateBoard(Board source) async {
+    final copy = source.copy();
+    final newBoard = Board(
+      title: '${source.title} 副本',
+      subtitle: source.subtitle,
+      mode: source.mode,
+      tiers: copy.tiers,
+      items: copy.items,
+      style: copy.style,
+    );
+    await boardsRepo.save(newBoard);
+    boards.insert(0, newBoard);
+    notifyListeners();
+  }
+
+  Future<void> setThemeMode(String mode) async {
+    themeMode = mode;
+    await settings.set(SettingsRepository.themeMode, mode);
+    notifyListeners();
+  }
+
+  Future<void> setUsername(String value) async {
+    username = value.trim();
+    await settings.set(SettingsRepository.lastUsername, username ?? '');
+    notifyListeners();
+  }
+
+  Future<void> saveClientConfig({
+    required String clientId,
+    required String clientSecret,
+  }) async {
+    await secure.saveClient(clientId, clientSecret);
+  }
+
+  /// 个人令牌登录：不需要 OAuth 应用，直接验证 access token。
+  Future<void> loginWithToken(String token) async {
+    final value = token.trim();
+    if (value.isEmpty) {
+      throw AuthException('先粘贴 Bangumi 个人令牌。');
+    }
+    final previous = bangumi.token;
+    bangumi.setToken(value);
+    try {
+      final me = await bangumi.getMe();
+      if (me == null || me.username.isEmpty) {
+        throw AuthException('令牌无效：拿不到用户信息。');
+      }
+      await secure.savePersonalToken(value);
+      await setUsername(me.username);
+      await secure.saveUsername(me.username);
+      notifyListeners();
+    } on ApiException catch (error) {
+      bangumi.setToken(previous);
+      if (error.statusCode == 401 || error.statusCode == 403) {
+        throw AuthException('令牌无效或已过期，请重新生成一个。');
+      }
+      throw AuthException('验证令牌失败：${error.message}');
+    } catch (error) {
+      bangumi.setToken(previous);
+      rethrow;
+    }
+  }
+
+  /// 桌面端：本地回环收 code → 换 token → 拉用户名。
+  Future<void> loginDesktop({
+    required String clientId,
+    required String clientSecret,
+  }) async {
+    await secure.saveClient(clientId, clientSecret);
+    final bundle = await auth.loginDesktop(
+      clientId: clientId,
+      clientSecret: clientSecret,
+    );
+    bangumi.setToken(bundle.accessToken);
+    try {
+      final me = await bangumi.getMe();
+      if (me != null && me.username.isNotEmpty) {
+        await setUsername(me.username);
+        await secure.saveUsername(me.username);
+      }
+    } on ApiException {
+      // token 已经到手，用户信息拉取失败不阻塞登录。
+    }
+    notifyListeners();
+  }
+
+  Future<void> completeOAuth({
+    required String clientId,
+    required String clientSecret,
+    required String code,
+    required String redirectUri,
+  }) async {
+    await secure.saveClient(clientId, clientSecret);
+    final bundle = await auth.exchangeCode(
+      clientId: clientId,
+      clientSecret: clientSecret,
+      code: code,
+      redirectUri: redirectUri,
+    );
+    bangumi.setToken(bundle.accessToken);
+    final me = await bangumi.getMe();
+    if (me != null && me.username.isNotEmpty) {
+      await setUsername(me.username);
+      await secure.saveUsername(me.username);
+    }
+    notifyListeners();
+  }
+
+  Future<void> logout() async {
+    await secure.clearSession();
+    bangumi.setToken(null);
+    notifyListeners();
+  }
+
+  /// 把收藏条目批量加入榜单时的去重判断。
+  static bool shareKey(Board board, String key) =>
+      board.items.any((item) => item.ref.key == key);
+
+  Future<void> disposeAll() async {
+    await db.close();
+  }
+
+  String encodeBoard(Board board) =>
+      const JsonEncoder.withIndent('  ').convert(board.toJson());
+
+  Board decodeBoard(String raw) =>
+      Board.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+}
