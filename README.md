@@ -12,7 +12,7 @@ Windows + Android，同一套 Flutter 代码。
 
 本地版功能闭环，界面已整体换成 [`prism_ui`](https://github.com/chen08209/prism_ui) 的 iOS 风格：
 
-- 底部悬浮 Dock（我的谱 / 探索 / 设置）+ 探索页（Bangumi 收藏、B 站热门、搜索）。
+- 响应式导航：宽屏（≥920px）左侧栏，窄屏底部悬浮 Dock（我的谱 / 探索 / 设置）；桌面窗口最小宽度 600px。
 - 主题系统：6 套配色 × 4 种风格 × 浅色/深色/跟随系统，全部持久化。
 - 首页、四种排序视图、选番页、设置、导出页全部使用 prism 组件。
 - 登录默认「邮箱 + 密码」，自动处理图形验证码；**不保存密码，只保存 cookie**。个人令牌作为兜底。
@@ -81,7 +81,9 @@ VS Code 打开仓库后选 **Rankumi (Windows · 热重载)** 或 **Rankumi (And
 
 ## 发布
 
-每次更新都要发 GitHub Release（Windows x64 zip + Android release APK）：
+**开发迭代期间不自动发版**：改完先热重载确认，等你确认整批改动满意后再统一发版。
+
+发版时（Windows x64 zip + Android release APK）：
 
 ```bash
 # 先把 pubspec.yaml 的 version 改成新版本，例如 0.2.0+2

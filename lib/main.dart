@@ -19,7 +19,7 @@ Future<void> main() async {
     await windowManager.ensureInitialized();
     const options = WindowOptions(
       size: Size(1280, 860),
-      minimumSize: Size(980, 640),
+      minimumSize: Size(600, 640),
       center: true,
       title: kAppFullName,
       backgroundColor: Color(0x00000000),

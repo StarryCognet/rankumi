@@ -12,7 +12,7 @@ import '../pages/home_page.dart';
 import '../pages/settings_page.dart';
 import '../pages/explore_tab.dart';
 
-/// 应用外壳：底部悬浮 Dock + 三个主 Tab。
+/// 应用外壳：宽屏用左侧栏，窄屏用底部悬浮 Dock。
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -21,7 +21,10 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
+  static const _wideBreakpoint = 920.0;
+
   int _index = 0;
+  bool _sidebarExpanded = true;
 
   @override
   void initState() {
@@ -48,6 +51,33 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= _wideBreakpoint;
+        final content = _contentScaffold(context, showDock: !wide);
+        if (!wide) return content;
+        return Row(
+          children: [
+            NavigationSidebar(
+              destinations: const [
+                SidebarDestination(glyph: AppGlyphs.home, label: '我的谱'),
+                SidebarDestination(glyph: AppGlyphs.grid, label: '探索'),
+                SidebarDestination(glyph: AppGlyphs.settings, label: '设置'),
+              ],
+              selectedIndex: _index,
+              expanded: _sidebarExpanded,
+              onSelected: (index) => setState(() => _index = index),
+              onToggle: () =>
+                  setState(() => _sidebarExpanded = !_sidebarExpanded),
+            ),
+            Expanded(child: content),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _contentScaffold(BuildContext context, {required bool showDock}) {
     return PrismScaffold(
       bar: PreferredSize(
         preferredSize: const Size.fromHeight(pageToolbarHeight),
@@ -61,16 +91,21 @@ class _AppShellState extends State<AppShell> {
           const SettingsTab(),
         ],
       ),
-      foot: NavigationDock(
-        destinations: const [
-          NavigationDockDestination(glyph: AppGlyphs.home, label: '我的谱'),
-          NavigationDockDestination(glyph: AppGlyphs.grid, label: '探索'),
-          NavigationDockDestination(glyph: AppGlyphs.settings, label: '设置'),
-        ],
-        selectedIndex: _index,
-        onSelected: (index) => setState(() => _index = index),
-      ),
-      footInset: NavigationDock.insetOf(context),
+      foot: showDock
+          ? NavigationDock(
+              destinations: const [
+                NavigationDockDestination(glyph: AppGlyphs.home, label: '我的谱'),
+                NavigationDockDestination(glyph: AppGlyphs.grid, label: '探索'),
+                NavigationDockDestination(
+                  glyph: AppGlyphs.settings,
+                  label: '设置',
+                ),
+              ],
+              selectedIndex: _index,
+              onSelected: (index) => setState(() => _index = index),
+            )
+          : null,
+      footInset: showDock ? NavigationDock.insetOf(context) : 0,
     );
   }
 

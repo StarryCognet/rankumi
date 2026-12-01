@@ -139,7 +139,7 @@ test/
 8. 测试增至 **18 个**（新增收藏 HTML 解析 2 个）。
 9. **首页空白修复**：旧 `_BoardCard` 的 `Spacer()` 在无界高度里导致 `RenderFlex` 失败；新列表结构不再有该问题。
 10. GitHub：`StarryCognet/rankumi`（私有）。本机 git 推送 schannel 握手失败，已设仓库级 `http.sslBackend=openssl`。
-11. **产品化导航**：`AppShell` 用 `NavigationDock` 做底部悬浮 Tab（我的谱/探索/设置）；首页拆成 `HomeTab`，设置拆成 `SettingsTab`，新增 `ExploreTab`（收藏导入、B 站热门横滑、搜索入口）。所有 Tab 内容补 `contentTopPadding`/`bottomInset`。
+11. **产品化导航**：`AppShell` 宽屏（≥920px）用 `NavigationSidebar` 左侧栏，窄屏用 `NavigationDock` 底部悬浮 Tab（我的谱/探索/设置）；桌面最小窗口 600×640，可缩到窄屏布局；首页拆成 `HomeTab`，设置拆成 `SettingsTab`，新增 `ExploreTab`（收藏导入、B 站热门横滑、搜索入口）。所有 Tab 内容补 `contentTopPadding`/`bottomInset`。
 12. **主题系统**：6 套配色（珊瑚/海盐/抹茶/葡萄/樱花/石墨）× 4 种风格（鲜明/柔和/沉浸/单色）× 浅色/深色/跟随系统；持久化到 settings（`theme_mode/theme_style/theme_seed`）。
 13. **应用内更新**：`UpdateService` 优先读 `releases.atom`（不耗 API 配额），失败再读 `/releases/latest`；启动 2 秒后自动检查（24h 一次），设置 About 有手动入口；Android 下载 APK 后校验 SHA-256/大小/PK 头，通过 MethodChannel `rankumi/update_bridge` 调系统安装器；Windows 下载 zip 并在资源管理器定位。Release 现在附 `sha256sums.txt`。
 14. **网络优化**：收藏 10 分钟内存缓存、五种状态并发拉取、TLS/HTTP 读取失败自动重建 HttpClient 重试、B 站 `forceRefresh`、搜索 5 分钟缓存；收藏分页 3 路并发后，实测 555 部「看过」首次导入约 12 秒，二次打开 2 秒内命中缓存；刷新保留旧列表。
@@ -223,11 +223,11 @@ test/
 
 > 读 `E:\DSHub\Rankumi\HANDOFF.md`。日常开发用 `bash tool/dev.sh` 热重载；本地版已闭环，UI 全换成 prism_ui，登录是邮箱密码 + 图形验证码（不保存密码、只存 cookie），tests 21/21。先做第 7 节的真实账号登录/私有收藏/封面验证，注意第 3 节的代理、`unset CL`、junction 和 prism vendor 补丁。
 
-## 12. 发布流程（每次更新必做）
+## 12. 发布流程（确认满意后执行）
 
-用户要求：**每次更新都要上传 GitHub Releases**。
+用户要求：**开发迭代期间不要每个改动都发版；等整批改动确认满意后，再统一发 GitHub Release**。
 
-1. 修改 `pubspec.yaml` 的 `version`（例如 `0.2.0+2`）。
+1. 用户确认整批改动满意后，修改 `pubspec.yaml` 的 `version`（例如 `0.4.0+8`）。
 2. 提交并推送代码。
 3. 运行：
    ```bash
