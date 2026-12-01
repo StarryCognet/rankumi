@@ -10,18 +10,31 @@ import 'package:win32_registry/win32_registry.dart';
 ///
 /// bgm.tv 和 lain.bgm.tv 在国内需要代理，而 dart:io 默认不读系统代理。
 class SystemProxy {
-  static String? _rules;
+  static String? _detected;
+  static String? _override;
   static bool _initialized = false;
 
-  static String? get rules => _rules;
+  /// 当前生效的代理规则（手动设置优先于系统检测）。
+  static String? get rules => _override ?? _detected;
+
+  /// 系统检测到的代理规则，供设置页展示。
+  static String? get detectedRules => _detected;
+
+  static bool get isOverridden => _override != null;
 
   static Future<void> initialize() async {
     if (_initialized) return;
     _initialized = true;
-    _rules = _fromEnvironment();
-    if (_rules == null && Platform.isWindows) {
-      _rules = _fromWindowsRegistry();
+    _detected = _fromEnvironment();
+    if (_detected == null && Platform.isWindows) {
+      _detected = _fromWindowsRegistry();
     }
+  }
+
+  /// 应用手动代理；传空字符串或 null 表示恢复跟随系统。
+  static void setOverride(String? raw) {
+    final value = raw?.trim() ?? '';
+    _override = value.isEmpty ? null : _toRule(value);
   }
 
   static String? _fromEnvironment() {
@@ -97,9 +110,9 @@ class SystemProxy {
   static HttpClient createHttpClient() {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 25);
-    final rules = _rules;
-    if (rules != null && rules.isNotEmpty) {
-      client.findProxy = (_) => rules;
+    final rule = rules;
+    if (rule != null && rule.isNotEmpty) {
+      client.findProxy = (_) => rule;
     }
     return client;
   }

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'core/constants.dart';
 import 'state/app_state.dart';
+import 'ui/breakpoints.dart';
 import 'ui/shell/app_shell.dart';
 import 'ui/theme.dart';
 
@@ -36,7 +37,11 @@ class RankumiApp extends StatelessWidget {
       localizationsDelegates: const [RankumiLocalizations.delegate],
       builder: (context, child) {
         final size = MediaQuery.sizeOf(context);
-        return ViewScope(size: size, isMobile: size.width < 700, child: child!);
+        return ViewScope(
+          size: size,
+          isMobile: isCompactWidth(size.width),
+          child: child!,
+        );
       },
       home: const AppShell(),
     );

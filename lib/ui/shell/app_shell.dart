@@ -1,10 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../breakpoints.dart';
 import '../glyphs.dart';
 import '../widgets/update_dialog.dart';
 import '../../state/app_state.dart';
@@ -21,10 +21,18 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  static const _wideBreakpoint = 920.0;
-
   int _index = 0;
   bool _sidebarExpanded = true;
+
+  /// 只构建用户真正打开过的 tab：避免一启动就请求 B 站热门。
+  final Set<int> _visited = {0};
+
+  void _select(int index) {
+    setState(() {
+      _index = index;
+      _visited.add(index);
+    });
+  }
 
   @override
   void initState() {
@@ -41,19 +49,21 @@ class _AppShellState extends State<AppShell> {
       final info = await state.checkForUpdate();
       if (!mounted || info == null || !info.hasUpdate) return;
       if (state.isUpdateDismissed(info.latest)) return;
+      // 正在编辑/选番或不在首页时不要用模态框打断；更新信息留在设置页。
+      if (_index != 0 || Navigator.of(context).canPop()) return;
       await showUpdateDialog(context, state: state, info: info);
     } catch (_) {
       // 启动时静默失败；设置页可手动重试。
     }
   }
 
-  void _openSettings() => setState(() => _index = 2);
+  void _openSettings() => _select(2);
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final wide = constraints.maxWidth >= _wideBreakpoint;
+        final wide = isExpandedWidth(constraints.maxWidth);
         final content = _contentScaffold(context, showDock: !wide);
         if (!wide) return content;
         return Row(
@@ -66,7 +76,7 @@ class _AppShellState extends State<AppShell> {
               ],
               selectedIndex: _index,
               expanded: _sidebarExpanded,
-              onSelected: (index) => setState(() => _index = index),
+              onSelected: _select,
               onToggle: () =>
                   setState(() => _sidebarExpanded = !_sidebarExpanded),
             ),
@@ -87,8 +97,14 @@ class _AppShellState extends State<AppShell> {
         index: _index,
         children: [
           HomeTab(onOpenSettings: _openSettings),
-          ExploreTab(onOpenSettings: _openSettings),
-          const SettingsTab(),
+          if (_visited.contains(1))
+            ExploreTab(onOpenSettings: _openSettings)
+          else
+            const SizedBox.shrink(),
+          if (_visited.contains(2))
+            const SettingsTab()
+          else
+            const SizedBox.shrink(),
         ],
       ),
       foot: showDock
@@ -105,7 +121,7 @@ class _AppShellState extends State<AppShell> {
                 ),
               ],
               selectedIndex: _index,
-              onSelected: (index) => setState(() => _index = index),
+              onSelected: _select,
             )
           : null,
       footInset: showDock ? NavigationDock.insetOf(context) : 0,
@@ -115,16 +131,8 @@ class _AppShellState extends State<AppShell> {
   Widget _buildBar(BuildContext context) {
     switch (_index) {
       case 0:
-        return AppBar(
-          title: const _BrandTitle(),
-          actions: [
-            IconButton(
-              tooltip: '新建谱',
-              icon: const GlyphIcon(AppGlyphs.add),
-              onPressed: () => HomeActions.create(context),
-            ),
-          ],
-        );
+        // 首页的「新建谱」放在 Hero 里，标题栏不再放第二个重复入口。
+        return const AppBar(title: _BrandTitle());
       case 1:
         return const AppBar(title: Text('探索'));
       default:

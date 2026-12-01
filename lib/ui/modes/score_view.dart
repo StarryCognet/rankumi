@@ -5,6 +5,8 @@ import 'package:prism_ui/prism_ui.dart';
 import '../../core/platform.dart';
 import '../../data/models/board.dart';
 import '../../state/board_controller.dart';
+import '../breakpoints.dart';
+import '../widgets/drag_auto_scroll.dart';
 import '../widgets/item_sheet.dart';
 import '../widgets/poster_card.dart';
 
@@ -23,14 +25,33 @@ int scoreColor(int rate) => switch (rate) {
 };
 
 /// 评分模式：按个人评分 10→1 分组，把卡片拖到别的分组即改分。
-class ScoreView extends StatelessWidget {
+class ScoreView extends StatefulWidget {
   const ScoreView({super.key, required this.controller});
 
   final BoardController controller;
 
   @override
+  State<ScoreView> createState() => _ScoreViewState();
+}
+
+class _ScoreViewState extends State<ScoreView> {
+  final _scrollController = ScrollController();
+  final _viewportKey = GlobalKey();
+  late final _autoScroll = DragAutoScroller(
+    controller: _scrollController,
+    viewportKey: _viewportKey,
+  );
+
+  @override
+  void dispose() {
+    _autoScroll.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final board = controller.board;
+    final board = widget.controller.board;
     final groups = <_ScoreGroupData>[
       for (var rate = 10; rate >= 1; rate--)
         _ScoreGroupData(
@@ -45,15 +66,18 @@ class ScoreView extends StatelessWidget {
       ),
     ];
     final scheme = context.colorScheme;
-    final compact = MediaQuery.sizeOf(context).width < 600;
+    final compact = isCompactWidth(MediaQuery.sizeOf(context).width);
     return ListView(
+      key: _viewportKey,
+      controller: _scrollController,
       scrollCacheExtent: const ScrollCacheExtent.pixels(600),
       padding: EdgeInsets.fromLTRB(14, 4, 14, context.bottomInset + 24),
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
           child: Text(
-            '按你的 1–10 分分组。把卡片拖到别的分数就会改分，原来的分级档位保持不变。',
+            '按你的 1–10 分分组。拖到别的分数会改分，拖到屏幕边缘会自动滚动；'
+            '原来的分级档位保持不变。',
             style: AppTextStyle.footnote
                 .of(context)
                 .copyWith(color: scheme.onSurfaceVariant),
@@ -62,7 +86,8 @@ class ScoreView extends StatelessWidget {
         for (final group in groups)
           _ScoreGroup(
             key: ValueKey('score-group-${group.rate}'),
-            controller: controller,
+            controller: widget.controller,
+            autoScroll: _autoScroll,
             group: group,
             cardWidth: compact ? 72 : 86,
           ),
@@ -82,20 +107,88 @@ class _ScoreGroup extends StatelessWidget {
   const _ScoreGroup({
     super.key,
     required this.controller,
+    required this.autoScroll,
     required this.group,
     required this.cardWidth,
   });
 
   final BoardController controller;
+  final DragAutoScroller autoScroll;
   final _ScoreGroupData group;
   final double cardWidth;
+
+  String get _label => group.rate == 0 ? '未评分' : '${group.rate} 分';
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
-    final rate = group.rate;
-    final label = rate == 0 ? '未评分' : '$rate 分';
-    final color = Color(scoreColor(rate));
+    final color = Color(scoreColor(group.rate));
+    // 空分组只保留一条细长的投放条：11 个分数全展开会把页面拉得很长，
+    // 但空分组又是拖拽改分的落点，不能直接删掉。
+    if (group.items.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Surface(
+          color: SurfaceLevel.card.colorOf(scheme),
+          shape: AppShape.md,
+          child: DragTarget<String>(
+            onWillAcceptWithDetails: (details) =>
+                controller.board.itemByKey(details.data) != null,
+            onAcceptWithDetails: (details) => controller.moveItemToRate(
+              details.data,
+              group.rate == 0 ? null : group.rate,
+              0,
+            ),
+            builder: (context, candidate, rejected) {
+              return AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: candidate.isNotEmpty
+                      ? scheme.primary.withValues(alpha: 0.08)
+                      : const Color(0x00000000),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: candidate.isNotEmpty
+                        ? scheme.primary.withValues(alpha: 0.5)
+                        : const Color(0x00000000),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 9,
+                      height: 18,
+                      decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      _label,
+                      style: AppTextStyle.subheadline.of(
+                        context,
+                        emphasized: true,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      candidate.isNotEmpty ? '放到「$_label」' : '拖到这里改分',
+                      style: AppTextStyle.caption1
+                          .of(context)
+                          .copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Surface(
@@ -118,7 +211,7 @@ class _ScoreGroup extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    label,
+                    _label,
                     style: AppTextStyle.subheadline.of(
                       context,
                       emphasized: true,
@@ -139,14 +232,14 @@ class _ScoreGroup extends StatelessWidget {
                     controller.board.itemByKey(details.data) != null,
                 onAcceptWithDetails: (details) => controller.moveItemToRate(
                   details.data,
-                  rate == 0 ? null : rate,
+                  group.rate == 0 ? null : group.rate,
                   group.items.length,
                 ),
                 builder: (context, candidate, rejected) {
                   return AnimatedContainer(
                     duration: const Duration(milliseconds: 120),
                     width: double.infinity,
-                    constraints: const BoxConstraints(minHeight: 62),
+                    constraints: const BoxConstraints(minHeight: 56),
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: candidate.isNotEmpty
@@ -159,30 +252,22 @@ class _ScoreGroup extends StatelessWidget {
                             : const Color(0x00000000),
                       ),
                     ),
-                    child: group.items.isEmpty
-                        ? Center(
-                            child: Text(
-                              candidate.isNotEmpty ? '放到「$label」' : '拖到这里改分',
-                              style: AppTextStyle.footnote
-                                  .of(context)
-                                  .copyWith(color: scheme.onSurfaceVariant),
-                            ),
-                          )
-                        : Wrap(
-                            spacing: 10,
-                            runSpacing: 12,
-                            children: [
-                              for (var i = 0; i < group.items.length; i++)
-                                _ScoreCard(
-                                  key: ValueKey(group.items[i].ref.key),
-                                  controller: controller,
-                                  item: group.items[i],
-                                  index: i,
-                                  rate: rate,
-                                  width: cardWidth,
-                                ),
-                            ],
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 12,
+                      children: [
+                        for (var i = 0; i < group.items.length; i++)
+                          _ScoreCard(
+                            key: ValueKey(group.items[i].ref.key),
+                            controller: controller,
+                            autoScroll: autoScroll,
+                            item: group.items[i],
+                            index: i,
+                            rate: group.rate,
+                            width: cardWidth,
                           ),
+                      ],
+                    ),
                   );
                 },
               ),
@@ -198,6 +283,7 @@ class _ScoreCard extends StatelessWidget {
   const _ScoreCard({
     super.key,
     required this.controller,
+    required this.autoScroll,
     required this.item,
     required this.index,
     required this.rate,
@@ -205,6 +291,7 @@ class _ScoreCard extends StatelessWidget {
   });
 
   final BoardController controller;
+  final DragAutoScroller autoScroll;
   final BoardItem item;
   final int index;
   final int rate;
@@ -268,6 +355,10 @@ class _ScoreCard extends StatelessWidget {
       return Draggable<String>(
         data: item.ref.key,
         feedback: feedback,
+        onDragStarted: autoScroll.start,
+        onDragUpdate: (details) => autoScroll.update(details.globalPosition),
+        onDragEnd: (_) => autoScroll.stop(),
+        onDraggableCanceled: (_, _) => autoScroll.stop(),
         childWhenDragging: Opacity(opacity: 0.25, child: card),
         child: card,
       );
@@ -276,6 +367,10 @@ class _ScoreCard extends StatelessWidget {
       data: item.ref.key,
       delay: const Duration(milliseconds: 160),
       feedback: feedback,
+      onDragStarted: autoScroll.start,
+      onDragUpdate: (details) => autoScroll.update(details.globalPosition),
+      onDragEnd: (_) => autoScroll.stop(),
+      onDraggableCanceled: (_, _) => autoScroll.stop(),
       childWhenDragging: Opacity(opacity: 0.25, child: card),
       child: card,
     );

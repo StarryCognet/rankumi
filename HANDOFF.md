@@ -1,9 +1,9 @@
 # Rankumi · 番谱 — 交接说明
 
-> 更新时间：2026-12-01（第四轮，待验收）
+> 更新时间：2026-12-01（第五轮，待验收）
 > 路径：`E:\DSHub\Rankumi`
 > 仓库：`https://github.com/StarryCognet/rankumi`（公开，`main` 分支）
-> 当前状态：**v0.3.4 已发布**。新增 B 站扫码登录/我的追番、B 站索引全字段筛选与无限滚动、Bangumi 搜索筛选、首页数据源模块；同时完成大谱性能优化与设置页排版重构。UI 全量 prism_ui，底部悬浮 Dock（我的谱/探索/设置）+ 探索页 + 6 套配色 × 4 种风格主题；登录默认邮箱密码 + 图形验证码（只存 cookie）；真实账号 555 部收藏导入验证成功；设置/启动可检查 GitHub Release（Atom 优先，API 限流也能用），Android 可下载校验并安装 APK。`flutter analyze` 无 error/warning；`flutter test` 23/23；Windows/Android release 构建成功；v0.3.4 已发布。
+> 当前状态：**v0.4.0 本轮发布**。在 B 站扫码/追番/索引、Bangumi 搜索、首页数据源模块和 prism_ui 全量 UI 的基础上，本轮补齐大谱操作与数据安全：批量整理工作台（搜索/筛选/多选/批量移档改分移除/自动预分档/快速分拣）、短评、档位预设、多模式与 Top N 导出、回收站、全量备份恢复、应用内代理与连接诊断、数据洞察、B 站番剧详情、首页 JSON 导入与谱搜索、随机抽番。`flutter analyze` 无 error/warning；`flutter test` 44/44。
 
 ## 1. 产品与命名
 
@@ -100,9 +100,13 @@ lib/
     glyphs.dart             # prism 线性图标补充（add/settings/star/trash/...）
     dialogs.dart            # 文本/确认/颜色/验证码对话框
     pages/home_page.dart    # 首页、榜单列表、新建/导入（未登录可用）
-    pages/editor_page.dart  # 编辑器外壳（四种模式 + 导出入口）
+    pages/editor_page.dart  # 编辑器外壳（四种模式 + 导出入口 + 批量整理/随机抽番）
+    pages/organize_page.dart# 批量整理：搜索/筛选/多选/批量操作/自动预排/快速分拣
+    pages/stats_page.dart   # 数据洞察：评分分布/口味分歧/最高分/来源
+    pages/trash_page.dart   # 回收站：恢复或彻底删除
     pages/library_page.dart # 选番：网页收藏 / B 站索引 / Bangumi 搜索
-    pages/settings_page.dart# 邮箱密码登录 + 验证码、个人令牌、用户名、主题、关于
+    pages/settings_page.dart# 登录、代理与诊断、备份、回收站、主题、关于
+    widgets/bilibili_detail_sheet.dart # B 站番剧详情
     widgets/poster_card.dart
     widgets/item_sheet.dart # 条目详情：改分/移除/打开来源
     modes/tier_view.dart    # 分级视图
@@ -158,6 +162,15 @@ test/
    - 导出逐页渲染、编码后立刻释放位图，封面解码宽度降到约 1.2×卡片宽，避免多页长图 + 300 张封面同时占内存。
    - 设置页内容限宽 760 居中，首页/探索限宽 1080；设置新增「存储与缓存」可一键清封面缓存。
 
+23. **批量整理工作台**：`OrganizePage` 负责「改」，四种视图只负责「看」。支持按标题/别名搜索、按档位/未分级/未评分筛选、多选后批量移档/改分/移除、按 Bangumi/B站评分自动预分档、按评分排序、用收藏评分填充，以及逐张快速分拣（键盘 1–9 打档、空格跳过）。
+24. **短评与档位预设**：`BoardItem.note` 接上 UI，随 JSON 保存；`Tier.memePreset()` 接上入口，套用预设时按原档位序号映射，已有分档不丢。
+25. **导出增强**：导出页可选多种模式、前 50/100/200 部；`ExportService.savePngs/sharePngs` 支持逐张命名；预览显示第一个选中模式。
+26. **回收站与全量备份**：SQLite v2 新增 `trash` 表；删除谱先进回收站；设置里可导出/恢复全量备份（所有谱 + 主题 + 用户名，不含 cookie/密码）。首页也提供「导入 JSON」。
+27. **应用内代理与诊断**：`SystemProxy` 支持手动代理覆盖；保存后重建 `BangumiApi` / `BilibiliApi` / 两个 WebSession 的 HTTP client，并重置封面缓存；设置页四项连通性自检。
+28. **数据洞察**：`StatsPage` 按显示标题去重，展示评分分布、与 Bangumi 评分分歧 Top 8、最高分 Top 5、来源构成。
+29. **B 站番剧详情**：选番卡片上的详情按钮调用已有的 `getSeason`，显示评分/简介/集数/地区，可直接选中。
+30. **首页体验**：谱多时可按标题搜索；Hero 增加「导入 JSON」；编辑器「更多」增加「随机抽一部」。
+
 ## 6. 关键设计约束（别改坏）
 
 - **`Board.items` 是唯一真源**：四种模式都是视图。数字榜顺序 = items 顺序；分级用 `tierId` + items 顺序；评分按 `effectiveRate` 分组 + items 顺序；对决完成后把结果写回 items 顺序。切换模式不能丢数据。
@@ -168,18 +181,21 @@ test/
 - **对决算法**：初始 sorted 为空，待排队列逐个取出，二分插入到 sorted；比较次数 O(n log n)，支持中断续排（状态存在 `duel` 里）；跳过条目不进 sorted，收尾时按原顺序补到末尾。
 - **导出与屏幕无关**：`BoardLayoutEngine` 只算矩形，`ExportRenderer` 只画 Canvas；预览和保存走同一条管线，避免两套版式漂移。
 
-`BoardController` API 速查：`updateTitle/updateSubtitle/setMode/updateStyle`、`addRefs/removeItem/setRate/moveItem/reorderRank/reorderRankItem/moveItemToRate/moveItemBy`、`addTier/renameTier/setTierColor/deleteTier/moveTier`、`startDuel/restartDuel/chooseDuel/skipDuel`、`undo/redo/flush`。
+`BoardController` API 速查：`updateTitle/updateSubtitle/setMode/updateStyle`、`addRefs/removeItem/setRate/moveItem/reorderRank/reorderRankItem/moveItemToRate/moveItemBy`、`setRateMany/fillRatesFromCollection/setNote/moveItemsToTier/removeItems/autoAssignTiersByScore/autoRankByScore`、`addTier/renameTier/setTierColor/deleteTier/moveTier/applyTierPreset/clearTierAssignments`、`startDuel/restartDuel/chooseDuel/skipDuel`、`undo/redo/flush`。
 
 ## 7. 下一步顺序与验收
 
-1. **用真实 Bangumi 账号验证邮箱密码登录**：设置页 → 邮箱 + 密码 → 出现验证码时输入图片字符。当前已实测：登录 POST 能拿到验证码 GIF，公开收藏页能解析 115 条。
-2. **验证私有收藏导入 + 封面**：登录后「Bangumi 收藏」应能读到私密条目；封面 CDN `lain.bgm.tv` 必须走系统代理（`rankumiCacheManager` 已接）。
-3. **Android 真机**：`build/app/outputs/flutter-apk/app-debug.apk`，验证选番、登录、导出存相册/分享。
-4. **导出视觉打磨**：真实封面裁剪、超长标题、分页边界、深色水印可读性；宽屏/窄屏各看一遍。
-5. **依赖清理**：`flutter_web_auth_2` / `webview_flutter` 已不再需要（登录改成网页 cookie），可删掉以消除 Gradle KGP 警告。
-6. **window_manager 迁移**：从 `legacy.dart` 换成 0.6 原生 API，清掉剩余 deprecation info。
-7. **B 站数据**：索引筛选已按官方 condition 接口接通（年份用 `[YYYY,YYYY+1)`）；后续可补 B 站关键词搜索（需要 WBI 签名）。
-8. **二期 Toy**：先写最小 Toy 验证 `fetch`/XHR 是否被平台允许，再决定架构，不要先写后端。
+1. **第五轮功能验收**：新建一张 100+ 部的谱 → 编辑器「更多 → 批量整理」→ 试搜索、筛选、多选批量移档/改分/移除、自动预分档、快速分拣；条目详情写短评；分级页试档位预设。
+2. **导出与备份验收**：导出页同时勾选分级+数字、选「前 50」，确认文件名带模式；设置 → 数据与备份 → 导出全量备份，再删一张谱去回收站恢复。
+3. **代理验收**：设置 → 网络与代理填 `127.0.0.1:7890` → 保存 → 测试连接，确认四项结果；清空后恢复系统代理。
+4. **真实 Bangumi 账号验证邮箱密码登录**：设置页 → 邮箱 + 密码 → 出现验证码时输入图片字符。当前已实测：登录 POST 能拿到验证码 GIF，公开收藏页能解析 115 条。
+5. **验证私有收藏导入 + 封面**：登录后「Bangumi 收藏」应能读到私密条目；封面 CDN `lain.bgm.tv` 必须走代理（`rankumiCacheManager` 已接，代理设置会重建缓存管理器）。
+6. **Android 真机**：`build/app/outputs/flutter-apk/app-debug.apk`，验证选番、登录、批量整理、导出存相册/分享、回收站。
+7. **导出视觉打磨**：真实封面裁剪、超长标题、分页边界、深色水印可读性；宽屏/窄屏各看一遍。
+8. **依赖清理**：`flutter_web_auth_2` / `webview_flutter` 已不再需要（登录改成网页 cookie），可删掉以消除 Gradle KGP 警告。
+9. **window_manager 迁移**：从 `legacy.dart` 换成 0.6 原生 API，清掉剩余 deprecation info。
+10. **B 站数据**：索引筛选已按官方 condition 接口接通（年份用 `[YYYY,YYYY+1)`）；详情页已接 `getSeason`；后续可补 B 站关键词搜索（需要 WBI 签名）。
+11. **二期 Toy**：先写最小 Toy 验证 `fetch`/XHR 是否被平台允许，再决定架构，不要先写后端。
 
 ## 8. Bangumi / B 站接口与登录（含实测）
 
@@ -235,14 +251,19 @@ test/
 - **OAuth 旧代码**：`BangumiAuth`/桌面回环仍在代码里，但主 UI 已不暴露；`flutter_web_auth_2`、`webview_flutter` 未使用，可清理。
 - Windows 构建依赖 junction 补丁（未开开发者模式）；`flutter clean`/`pub get` 后要重跑 `tool/windows_plugin_junctions.py`。
 - `flutter analyze` 还有 window_manager legacy 与 `sort_child_properties_last` 等 info，无 error/warning。
-- 导出预览会按当前样式全量渲染一次（封面走缓存），条目很多时首次预览偏慢；可做降采样或缓存 plan。
+- 导出预览只渲染第一个选中的模式；多模式导出在保存时才逐模式渲染，条目很多时耗时更长。
+- 自动预分档按评分均分到现有档位；有评分条目少于档位数时会留空档，这是预期行为。
+- 快速分拣只处理「未分级」条目；已分档的条目要用筛选/批量操作调整。
+- 数据洞察按显示标题去重，不做 `bgm:id`/`bili:id` 级别的跨源合并；同名不同季可能被合并。
+- 全量备份不含密码和登录 cookie，恢复后需要重新登录 Bangumi/B 站。
+- 回收站目前不显示删除时间（表里已有 `deleted_at`，后续可展示）。
 - 对决完成后新增/删除条目不会自动重置 `duel.finished`；暂时不影响数据。
 - `share_plus` 只在移动端暴露分享按钮；Windows 走“另存为”。
-- `test/widget_test.dart` 仍是占位测试。
+- `test/widget_test.dart` 仍是占位测试；本轮新增 `test/bulk_ops_test.dart` 和 `test/backup_trash_test.dart`，测试总数 44。
 
 ## 11. 新会话开场提示（直接复制）
 
-> 读 `E:\DSHub\Rankumi\HANDOFF.md`。日常开发用 `bash tool/dev.sh` 热重载；本地版已闭环，UI 全换成 prism_ui，登录是邮箱密码 + 图形验证码（不保存密码、只存 cookie），tests 23/23。先做第 7 节的真实账号登录/私有收藏/封面验证，注意第 3 节的代理、`unset CL`、junction 和 prism vendor 补丁。
+> 读 `E:\DSHub\Rankumi\HANDOFF.md`。日常开发用 `bash tool/dev.sh` 热重载；本地版已闭环，UI 全换成 prism_ui，登录是邮箱密码 + 图形验证码（不保存密码、只存 cookie），tests 44/44。第五轮新增批量整理、短评、档位预设、多模式导出、回收站/全量备份、应用内代理与诊断、数据洞察、B 站详情；先按第 7 节验收这些，再验证真实账号登录/私有收藏/封面。注意第 3 节的代理、`unset CL`、junction 和 prism vendor 补丁。
 
 ## 12. 发布流程（确认满意后执行）
 

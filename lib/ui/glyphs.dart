@@ -279,6 +279,15 @@ abstract final class AppGlyphs {
     GlyphPath('M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5', role: GlyphRole.line),
   ]);
 
+  static const info = Glyph([
+    GlyphCircle(12, 12, 8.5, role: GlyphRole.line),
+    GlyphPolyline([
+      GlyphVertex(12, 11),
+      GlyphVertex(12, 16.5),
+    ], role: GlyphRole.line),
+    GlyphCircle(12, 8.1, 0.95),
+  ]);
+
   static const up = Glyph([
     GlyphPolyline([
       GlyphVertex(6, 14.5),

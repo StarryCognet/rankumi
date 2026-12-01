@@ -10,15 +10,31 @@ import '../../data/models/board.dart';
 import '../../data/models/tier.dart';
 import '../../state/app_state.dart';
 import '../dialogs.dart';
+import '../export/export_service.dart';
 import '../glyphs.dart';
+import 'bangumi/bangumi_home_page.dart';
 import 'editor_page.dart';
 import 'library_page.dart';
+import 'stats_page.dart';
 
 /// 「我的谱」Tab：首页内容，不含 AppBar / 底部导航（由 AppShell 提供）。
-class HomeTab extends StatelessWidget {
+class HomeTab extends StatefulWidget {
   const HomeTab({super.key, required this.onOpenSettings});
 
   final VoidCallback onOpenSettings;
+
+  @override
+  State<HomeTab> createState() => _HomeTabState();
+}
+
+class _HomeTabState extends State<HomeTab> {
+  final _query = TextEditingController();
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -28,14 +44,29 @@ class HomeTab extends StatelessWidget {
       0,
       (sum, board) => sum + board.items.length,
     );
-    final rated = app.boards
-        .expand((board) => board.items)
-        .where((item) => item.effectiveRate > 0)
-        .toList();
-    final average = rated.isEmpty
+    // 同一部番可能同时出现在多张谱里；按条目去重后再算平均分，
+    // 否则多开一张谱就会把它重复计入。
+    final ratedByKey = <String, int>{};
+    for (final board in app.boards) {
+      for (final item in board.items) {
+        if (item.effectiveRate <= 0) continue;
+        // 用显示标题去重，Bangumi 和 B 站导入的同一部也能合并统计。
+        ratedByKey.putIfAbsent(
+          item.ref.displayTitle.trim().toLowerCase(),
+          () => item.effectiveRate,
+        );
+      }
+    }
+    final average = ratedByKey.isEmpty
         ? null
-        : rated.fold<int>(0, (sum, item) => sum + item.effectiveRate) /
-              rated.length;
+        : ratedByKey.values.fold<int>(0, (sum, rate) => sum + rate) /
+              ratedByKey.length;
+    final query = _query.text.trim().toLowerCase();
+    final visibleBoards = query.isEmpty
+        ? app.boards
+        : app.boards
+              .where((board) => board.title.toLowerCase().contains(query))
+              .toList();
     return ListView(
       padding: EdgeInsets.fromLTRB(
         16,
@@ -50,7 +81,7 @@ class HomeTab extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _HeroCard(app: app, onOpenSettings: onOpenSettings),
+                _HeroCard(app: app, onOpenSettings: widget.onOpenSettings),
                 const SizedBox(height: 14),
                 Row(
                   children: [
@@ -72,7 +103,7 @@ class HomeTab extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: _StatTile(
-                        glyph: AppGlyphs.star,
+                        glyph: AppGlyphs.compare,
                         value: average == null
                             ? '—'
                             : average.toStringAsFixed(1),
@@ -81,73 +112,21 @@ class HomeTab extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Text(
-                      '数据源',
-                      style: AppTextStyle.title3.of(context, emphasized: true),
-                    ),
-                    const Spacer(),
-                    Text(
-                      '登录后可直接导入自己的收藏',
-                      style: AppTextStyle.caption2
-                          .of(context)
-                          .copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                  ],
+                const SizedBox(height: 14),
+                _InsightCard(
+                  onTap: () => BaseNavigator.push<void>(
+                    context,
+                    const StatsPage(),
+                  ),
                 ),
-                const SizedBox(height: 8),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final bangumi = _SourceModuleCard(
-                      glyph: AppGlyphs.star,
-                      color: const Color(0xFFF09199),
-                      title: 'Bangumi',
-                      status: app.isLoggedIn
-                          ? '已登录 · ${app.displayUser}'
-                          : '收藏 / 搜索',
-                      description: '按用户名读取公开收藏，登录后导入自己的私密收藏。',
-                      onTap: () => _openSource(
-                        context,
-                        const LibraryPage(title: 'Bangumi 收藏', initialTab: 0),
-                      ),
-                    );
-                    final bilibili = _SourceModuleCard(
-                      glyph: AppGlyphs.qr,
-                      color: const Color(0xFFFB7299),
-                      title: '哔哩哔哩',
-                      status: app.isBiliLoggedIn
-                          ? '已登录 · ${app.biliSession.username ?? 'B 站用户'}'
-                          : '扫码登录 / 追番',
-                      description: '官方索引按类型、年份、风格筛选；扫码后读取我的追番。',
-                      onTap: () => _openSource(
-                        context,
-                        const LibraryPage(
-                          title: '哔哩哔哩',
-                          initialTab: 1,
-                          openBiliFollows: true,
-                        ),
-                      ),
-                    );
-                    if (constraints.maxWidth < 580) {
-                      return Column(
-                        children: [
-                          bangumi,
-                          const SizedBox(height: 10),
-                          bilibili,
-                        ],
-                      );
-                    }
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: bangumi),
-                        const SizedBox(width: 10),
-                        Expanded(child: bilibili),
-                      ],
-                    );
-                  },
+                const SizedBox(height: 14),
+                _BangumiModuleCard(
+                  loggedIn: app.isLoggedIn,
+                  userName: app.displayUser,
+                  onTap: () => BaseNavigator.push<void>(
+                    context,
+                    const BangumiHomePage(),
+                  ),
                 ),
                 const SizedBox(height: 20),
                 Row(
@@ -158,19 +137,23 @@ class HomeTab extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      '${app.boards.length}',
+                      query.isEmpty
+                          ? '${app.boards.length}'
+                          : '${visibleBoards.length} / ${app.boards.length}',
                       style: AppTextStyle.caption1
                           .of(context)
                           .copyWith(color: scheme.onSurfaceVariant),
                     ),
-                    const Spacer(),
-                    TonalButton(
-                      glyph: AppGlyphs.add,
-                      label: '新建',
-                      onPressed: () => HomeActions.create(context),
-                    ),
                   ],
                 ),
+                if (app.boards.length > 3) ...[
+                  const SizedBox(height: 8),
+                  SearchField(
+                    controller: _query,
+                    hintText: '搜索我的谱',
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 if (app.boards.isEmpty)
                   NullStatus(
@@ -182,16 +165,23 @@ class HomeTab extends StatelessWidget {
                       child: const Text('新建谱'),
                     ),
                   )
+                else if (visibleBoards.isEmpty)
+                  NullStatus(
+                    label: '没有匹配的谱',
+                    description: '换个关键词试试。',
+                    illustration: Illustration.search,
+                  )
                 else
                   generateSection(
                     items: [
-                      for (final board in app.boards)
+                      for (final board in visibleBoards)
                         _BoardRow(
                           board: board,
                           onOpen: () => BaseNavigator.push<void>(
                             context,
                             EditorPage(board: board),
                           ),
+                          onRename: () => _renameBoard(context, board),
                           onDuplicate: () => app.duplicateBoard(board),
                           onDelete: () => _deleteBoard(context, board),
                         ),
@@ -205,19 +195,17 @@ class HomeTab extends StatelessWidget {
     );
   }
 
-  Future<void> _openSource(BuildContext context, LibraryPage page) async {
-    final refs = await BaseNavigator.push<List<AnimeRef>>(context, page);
-    if (refs == null || refs.isEmpty || !context.mounted) return;
-    final app = context.read<AppState>();
-    final board = await app.createBoard(
-      mode: BoardMode.tier,
-      title: '${page.title} · 番谱',
-    );
-    if (!context.mounted) return;
-    await BaseNavigator.push<void>(
+  Future<void> _renameBoard(BuildContext context, Board board) async {
+    final result = await promptTitleAndSubtitle(
       context,
-      EditorPage(board: board, initialRefs: refs),
+      title: '编辑谱信息',
+      initialTitle: board.title,
+      initialSubtitle: board.subtitle,
     );
+    if (result == null || !context.mounted) return;
+    if (result.$1.isNotEmpty) board.title = result.$1;
+    board.subtitle = result.$2;
+    await context.read<AppState>().saveBoard(board);
   }
 
   Future<void> _deleteBoard(BuildContext context, Board board) async {
@@ -225,8 +213,8 @@ class HomeTab extends StatelessWidget {
     final confirmed = await confirmDialog(
       context,
       title: '删除这张谱？',
-      message: '「${board.title}」会从本机删除，无法恢复。',
-      confirm: '删除',
+      message: '「${board.title}」会移到回收站，可以在设置 → 数据与备份里恢复。',
+      confirm: '移到回收站',
       destructive: true,
     );
     if (confirmed) await app.deleteBoard(board.id);
@@ -267,6 +255,25 @@ abstract final class HomeActions {
       context,
       EditorPage(board: board, initialRefs: refs),
     );
+  }
+
+  /// 首页直接导入 JSON / 全量备份，不用先新建一张空谱再进导出页。
+  static Future<void> importJson(BuildContext context) async {
+    final app = context.read<AppState>();
+    try {
+      final text = await ExportService.pickJsonText();
+      if (text == null || !context.mounted) return;
+      final count = await app.importBackup(text);
+      if (!context.mounted) return;
+      await showMessage(
+        context,
+        title: '导入成功',
+        message: '已导入 $count 张谱。',
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+      await showMessage(context, title: '导入失败', message: '$error');
+    }
   }
 }
 
@@ -341,6 +348,11 @@ class _HeroCard extends StatelessWidget {
                   icon: const GlyphIcon(AppGlyphs.importArrow, size: 17),
                   label: const Text('从 Bangumi 导入'),
                 ),
+                OutlinedButton.icon(
+                  onPressed: () => HomeActions.importJson(context),
+                  icon: const GlyphIcon(AppGlyphs.importArrow, size: 17),
+                  label: const Text('导入 JSON'),
+                ),
               ],
             ),
           ],
@@ -391,26 +403,15 @@ class _StatTile extends StatelessWidget {
   }
 }
 
-class _SourceModuleCard extends StatelessWidget {
-  const _SourceModuleCard({
-    required this.glyph,
-    required this.color,
-    required this.title,
-    required this.status,
-    required this.description,
-    required this.onTap,
-  });
+class _InsightCard extends StatelessWidget {
+  const _InsightCard({required this.onTap});
 
-  final Glyph glyph;
-  final Color color;
-  final String title;
-  final String status;
-  final String description;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
+    const color = Color(0xFF4DABF7);
     return PressRegion(
       onTap: onTap,
       shape: AppShape.lg,
@@ -420,16 +421,91 @@ class _SourceModuleCard extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 42,
-                height: 42,
+                width: 46,
+                height: 46,
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(13),
                 ),
-                child: GlyphIcon(glyph, size: 21, color: color),
+                child: const GlyphIcon(
+                  AppGlyphs.compare,
+                  size: 23,
+                  color: color,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '数据洞察',
+                      style: AppTextStyle.headline.of(
+                        context,
+                        emphasized: true,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '评分分布、和大众口味的分歧、最高分与来源构成。',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyle.caption1
+                          .of(context)
+                          .copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 4),
+              GlyphIcon(
+                Glyphs.chevronForward,
+                size: 16,
+                color: scheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BangumiModuleCard extends StatelessWidget {
+  const _BangumiModuleCard({
+    required this.loggedIn,
+    required this.userName,
+    required this.onTap,
+  });
+
+  final bool loggedIn;
+  final String userName;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    const color = Color(0xFFF09199);
+    return PressRegion(
+      onTap: onTap,
+      shape: AppShape.lg,
+      child: Surface(
+        color: SurfaceLevel.card.colorOf(scheme),
+        shape: AppShape.lg,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: const GlyphIcon(AppGlyphs.star, size: 23, color: color),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -439,7 +515,7 @@ class _SourceModuleCard extends StatelessWidget {
                     Row(
                       children: [
                         Text(
-                          title,
+                          'Bangumi',
                           style: AppTextStyle.headline.of(
                             context,
                             emphasized: true,
@@ -457,7 +533,7 @@ class _SourceModuleCard extends StatelessWidget {
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
-                              status,
+                              loggedIn ? '已登录 · $userName' : '账户客户端',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyle.caption2
@@ -473,7 +549,7 @@ class _SourceModuleCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      description,
+                      '收藏、时间线、条目详情、章节与制作人员，都在应用内查看。',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.caption1
@@ -484,13 +560,10 @@ class _SourceModuleCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 4),
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: GlyphIcon(
-                  Glyphs.chevronForward,
-                  size: 16,
-                  color: scheme.onSurfaceVariant,
-                ),
+              GlyphIcon(
+                Glyphs.chevronForward,
+                size: 16,
+                color: scheme.onSurfaceVariant,
               ),
             ],
           ),
@@ -504,12 +577,14 @@ class _BoardRow extends StatelessWidget {
   const _BoardRow({
     required this.board,
     required this.onOpen,
+    required this.onRename,
     required this.onDuplicate,
     required this.onDelete,
   });
 
   final Board board;
   final VoidCallback onOpen;
+  final VoidCallback onRename;
   final VoidCallback onDuplicate;
   final VoidCallback onDelete;
 
@@ -555,6 +630,11 @@ class _BoardRow extends StatelessWidget {
         ),
         popupBuilder: (_) => PopupMenu(
           items: [
+            PopupMenuItem(
+              label: '编辑标题',
+              glyph: AppGlyphs.edit,
+              onPressed: onRename,
+            ),
             PopupMenuItem(
               label: '复制这张谱',
               glyph: Glyphs.copy,

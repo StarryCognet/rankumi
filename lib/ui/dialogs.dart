@@ -25,6 +25,26 @@ Future<String?> promptText(
   );
 }
 
+Future<String?> promptLongText(
+  BuildContext context, {
+  required String title,
+  String initial = '',
+  String? hint,
+  String confirm = '保存',
+  int maxLines = 5,
+}) {
+  return showFloatingDialog<String>(
+    context: context,
+    child: _LongTextDialog(
+      title: title,
+      initial: initial,
+      hint: hint,
+      confirm: confirm,
+      maxLines: maxLines,
+    ),
+  );
+}
+
 Future<(String, String)?> promptTitleAndSubtitle(
   BuildContext context, {
   required String title,
@@ -297,6 +317,62 @@ class _TitleDialogState extends State<_TitleDialog> {
             decoration: const InputDecoration(hintText: '例如：2026 年我看过的番'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _LongTextDialog extends StatefulWidget {
+  const _LongTextDialog({
+    required this.title,
+    required this.initial,
+    required this.confirm,
+    required this.maxLines,
+    this.hint,
+  });
+
+  final String title;
+  final String initial;
+  final String confirm;
+  final int maxLines;
+  final String? hint;
+
+  @override
+  State<_LongTextDialog> createState() => _LongTextDialogState();
+}
+
+class _LongTextDialogState extends State<_LongTextDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initial,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: widget.title,
+      hasFields: true,
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: Text(widget.confirm),
+        ),
+      ],
+      child: TextField(
+        controller: _controller,
+        autofocus: true,
+        minLines: 2,
+        maxLines: widget.maxLines,
+        decoration: InputDecoration(hintText: widget.hint),
       ),
     );
   }

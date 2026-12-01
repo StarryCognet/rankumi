@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
@@ -16,7 +18,9 @@ import '../modes/duel_view.dart';
 import '../modes/rank_view.dart';
 import '../modes/score_view.dart';
 import '../modes/tier_view.dart';
+import '../widgets/poster_card.dart';
 import 'library_page.dart';
+import 'organize_page.dart';
 
 class EditorPage extends StatefulWidget {
   const EditorPage({
@@ -104,9 +108,77 @@ class _EditorPageState extends State<EditorPage> {
     );
   }
 
+  Future<void> _organize() async {
+    await BaseNavigator.push<void>(
+      context,
+      OrganizePage(controller: _controller),
+    );
+  }
+
+  Future<void> _randomPick() async {
+    final items = _controller.board.items;
+    if (items.isEmpty) {
+      _flash('谱里还没有番');
+      return;
+    }
+    final item = items[math.Random().nextInt(items.length)];
+    await showFloatingDialog<void>(
+      context: context,
+      child: AlertDialog(
+        title: '随机抽一部',
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('好'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(context).pop();
+              _randomPick();
+            },
+            child: const Text('再抽一次'),
+          ),
+        ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PosterCard(
+              ref: item.ref,
+              width: 160,
+              rate: item.effectiveRate == 0 ? null : item.effectiveRate,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              item.note ?? '今天就看这部吧。',
+              textAlign: TextAlign.center,
+              style: AppTextStyle.footnote.of(context),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 桌面编辑器快捷键：撤销/重做/立即保存。
+  Map<ShortcutActivator, VoidCallback> _shortcuts() => {
+    const SingleActivator(LogicalKeyboardKey.keyZ, control: true):
+        _controller.undo,
+    const SingleActivator(LogicalKeyboardKey.keyZ, control: true, shift: true):
+        _controller.redo,
+    const SingleActivator(LogicalKeyboardKey.keyY, control: true):
+        _controller.redo,
+    const SingleActivator(LogicalKeyboardKey.keyS, control: true):
+        _controller.flush,
+    const SingleActivator(LogicalKeyboardKey.keyZ, meta: true):
+        _controller.undo,
+    const SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true):
+        _controller.redo,
+  };
+
   @override
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
+    final compactBar = context.isMobileView;
     return ListenableBuilder(
       listenable: _controller,
       builder: (context, _) {
@@ -115,161 +187,266 @@ class _EditorPageState extends State<EditorPage> {
           onPopInvokedWithResult: (didPop, _) {
             if (didPop) _controller.flush();
           },
-          child: PrismScaffold(
-            bar: PreferredSize(
-              preferredSize: const Size.fromHeight(pageToolbarHeight),
-              child: AppBar(
-                leading: IconButton(
-                  tooltip: '返回',
-                  icon: const GlyphIcon(Glyphs.chevronBack),
-                  onPressed: () async {
-                    await _controller.flush();
-                    if (context.mounted) Navigator.of(context).pop();
-                  },
-                ),
-                title: PressRegion(
-                  onTap: _rename,
-                  shape: AppShape.sm,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 2,
+          child: CallbackShortcuts(
+            bindings: _shortcuts(),
+            child: Focus(
+              autofocus: true,
+              child: PrismScaffold(
+                bar: PreferredSize(
+                  preferredSize: const Size.fromHeight(pageToolbarHeight),
+                  child: AppBar(
+                    leading: IconButton(
+                      tooltip: '返回',
+                      icon: const GlyphIcon(Glyphs.chevronBack),
+                      onPressed: () async {
+                        await _controller.flush();
+                        if (context.mounted) Navigator.of(context).pop();
+                      },
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          board.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyle.pageTitle.of(context),
+                    title: PressRegion(
+                      onTap: _rename,
+                      shape: AppShape.sm,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 2,
                         ),
-                        Text(
-                          board.subtitle.isEmpty
-                              ? '${board.items.length} 部 · 点标题可改名'
-                              : board.subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyle.caption2
-                              .of(context)
-                              .copyWith(color: scheme.onSurfaceVariant),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    board.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextStyle.pageTitle.of(context),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                GlyphIcon(
+                                  AppGlyphs.edit,
+                                  size: 13,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ],
+                            ),
+                            Text(
+                              board.subtitle.isEmpty
+                                  ? '${board.items.length} 部 · 点标题可改名'
+                                  : board.subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyle.caption2
+                                  .of(context)
+                                  .copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    actions: [
+                      // 窄屏只留常用的三个：添加、导出、更多；
+                      // 撤销/重做在桌面是快捷键 + 图标，在手机上收进「更多」。
+                      if (!compactBar) ...[
+                        IconButton(
+                          tooltip: '撤销',
+                          icon: const GlyphIcon(AppGlyphs.undo, size: 21),
+                          onPressed: _controller.canUndo
+                              ? _controller.undo
+                              : null,
+                        ),
+                        IconButton(
+                          tooltip: '重做',
+                          icon: const GlyphIcon(AppGlyphs.redo, size: 21),
+                          onPressed: _controller.canRedo
+                              ? _controller.redo
+                              : null,
                         ),
                       ],
-                    ),
-                  ),
-                ),
-                actions: [
-                  IconButton(
-                    tooltip: '撤销',
-                    icon: const GlyphIcon(AppGlyphs.undo, size: 21),
-                    onPressed: _controller.canUndo ? _controller.undo : null,
-                  ),
-                  IconButton(
-                    tooltip: '重做',
-                    icon: const GlyphIcon(AppGlyphs.redo, size: 21),
-                    onPressed: _controller.canRedo ? _controller.redo : null,
-                  ),
-                  IconButton(
-                    tooltip: '添加番剧',
-                    icon: const GlyphIcon(AppGlyphs.add),
-                    onPressed: _addItems,
-                  ),
-                  IconButton(
-                    tooltip: '导出',
-                    icon: const GlyphIcon(AppGlyphs.exportArrow),
-                    onPressed: _export,
-                  ),
-                  PopupAnchor(
-                    targetBuilder: (open) => IconButton(
-                      tooltip: '更多',
-                      icon: const GlyphIcon(Glyphs.more),
-                      onPressed: open,
-                    ),
-                    popupBuilder: (_) => PopupMenu(
-                      items: [
-                        PopupMenuItem(
-                          label: '编辑标题',
-                          glyph: AppGlyphs.edit,
-                          onPressed: _rename,
-                        ),
-                        PopupMenuItem(
-                          label: '导出 PNG / JSON',
-                          glyph: AppGlyphs.exportArrow,
-                          onPressed: _export,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            body: Column(
-              children: [
-                SizedBox(height: context.contentTopPadding),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                  child: SegmentedControl<BoardMode>(
-                    segments: [
-                      for (final mode in BoardMode.values) (mode, mode.label),
-                    ],
-                    value: board.mode,
-                    onChanged: _controller.setMode,
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                  child: Row(
-                    children: [
-                      const GlyphIcon(
-                        Glyphs.check,
-                        size: 14,
-                        color: Color(0xFF34C759),
+                      IconButton(
+                        tooltip: '添加番剧',
+                        icon: const GlyphIcon(AppGlyphs.add),
+                        onPressed: _addItems,
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '自动保存',
-                        style: AppTextStyle.caption2
-                            .of(context)
-                            .copyWith(color: scheme.onSurfaceVariant),
+                      IconButton(
+                        tooltip: '导出',
+                        icon: const GlyphIcon(AppGlyphs.exportArrow),
+                        onPressed: _export,
                       ),
-                      if (_hint != null) ...[
-                        const SizedBox(width: 12),
-                        Text(
-                          _hint!,
-                          style: AppTextStyle.caption2
-                              .of(context)
-                              .copyWith(
-                                color: scheme.primary,
-                                fontWeight: FontWeight.w600,
+                      PopupAnchor(
+                        targetBuilder: (open) => IconButton(
+                          tooltip: '更多',
+                          icon: const GlyphIcon(Glyphs.more),
+                          onPressed: open,
+                        ),
+                        popupBuilder: (_) => PopupMenu(
+                          items: [
+                            if (compactBar) ...[
+                              PopupMenuItem(
+                                label: '撤销',
+                                glyph: AppGlyphs.undo,
+                                onPressed: _controller.canUndo
+                                    ? _controller.undo
+                                    : null,
                               ),
+                              PopupMenuItem(
+                                label: '重做',
+                                glyph: AppGlyphs.redo,
+                                onPressed: _controller.canRedo
+                                    ? _controller.redo
+                                    : null,
+                              ),
+                            ],
+                            PopupMenuItem(
+                              label: '批量整理',
+                              glyph: AppGlyphs.grid,
+                              onPressed: _organize,
+                            ),
+                            PopupMenuItem(
+                              label: '随机抽一部',
+                              glyph: AppGlyphs.play,
+                              onPressed: _randomPick,
+                            ),
+                            PopupMenuItem(
+                              label: '编辑标题',
+                              glyph: AppGlyphs.edit,
+                              onPressed: _rename,
+                            ),
+                            PopupMenuItem(
+                              label: '导出 PNG / JSON',
+                              glyph: AppGlyphs.exportArrow,
+                              onPressed: _export,
+                            ),
+                          ],
                         ),
-                      ],
-                      const Spacer(),
-                      Text(
-                        '${board.items.length} 部',
-                        style: AppTextStyle.caption2
-                            .of(context)
-                            .copyWith(color: scheme.onSurfaceVariant),
                       ),
                     ],
                   ),
                 ),
-                Expanded(
-                  child: board.items.isEmpty
-                      ? _EmptyEditor(onAdd: _addItems)
-                      : switch (board.mode) {
-                          BoardMode.tier => TierView(controller: _controller),
-                          BoardMode.rank => RankView(controller: _controller),
-                          BoardMode.score => ScoreView(controller: _controller),
-                          BoardMode.duel => DuelView(controller: _controller),
-                        },
+                body: Column(
+                  children: [
+                    SizedBox(height: context.contentTopPadding),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                      child: SegmentedControl<BoardMode>(
+                        segments: [
+                          for (final mode in BoardMode.values)
+                            (mode, mode.label),
+                        ],
+                        value: board.mode,
+                        onChanged: _controller.setMode,
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                      child: Row(
+                        children: [
+                          _SaveIndicator(
+                            controller: _controller,
+                            onRetry: _controller.flush,
+                          ),
+                          if (_hint != null) ...[
+                            const SizedBox(width: 12),
+                            Text(
+                              _hint!,
+                              style: AppTextStyle.caption2
+                                  .of(context)
+                                  .copyWith(
+                                    color: scheme.primary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                          ],
+                          const Spacer(),
+                          Text(
+                            '${board.items.length} 部',
+                            style: AppTextStyle.caption2
+                                .of(context)
+                                .copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: board.items.isEmpty
+                          ? _EmptyEditor(onAdd: _addItems)
+                          : switch (board.mode) {
+                              BoardMode.tier => TierView(
+                                controller: _controller,
+                              ),
+                              BoardMode.rank => RankView(
+                                controller: _controller,
+                              ),
+                              BoardMode.score => ScoreView(
+                                controller: _controller,
+                              ),
+                              BoardMode.duel => DuelView(
+                                controller: _controller,
+                              ),
+                            },
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         );
       },
+    );
+  }
+}
+
+class _SaveIndicator extends StatelessWidget {
+  const _SaveIndicator({required this.controller, required this.onRetry});
+
+  final BoardController controller;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    final status = controller.saveStatus;
+    final savedAt = controller.lastSavedAt;
+    final (Glyph glyph, Color color, String text) = switch (status) {
+      BoardSaveStatus.saving => (
+        AppGlyphs.refresh,
+        const Color(0xFFFF9F0A),
+        '保存中…',
+      ),
+      BoardSaveStatus.saved => (
+        Glyphs.check,
+        const Color(0xFF34C759),
+        savedAt == null
+            ? '已保存'
+            : '已保存 ${savedAt.hour.toString().padLeft(2, '0')}:'
+                  '${savedAt.minute.toString().padLeft(2, '0')}',
+      ),
+      BoardSaveStatus.failed => (Glyphs.close, scheme.error, '保存失败，点此重试'),
+      BoardSaveStatus.idle => (Glyphs.check, const Color(0xFF34C759), '自动保存'),
+    };
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GlyphIcon(glyph, size: 14, color: color),
+        const SizedBox(width: 4),
+        Text(
+          text,
+          style: AppTextStyle.caption2.of(context).copyWith(color: color),
+        ),
+      ],
+    );
+    if (status != BoardSaveStatus.failed) return content;
+    return PressRegion(
+      onTap: onRetry,
+      shape: AppShape.sm,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+        child: content,
+      ),
     );
   }
 }

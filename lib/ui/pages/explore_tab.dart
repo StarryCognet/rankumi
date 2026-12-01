@@ -111,30 +111,11 @@ class _ExploreTabState extends State<ExploreTab> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          '从 Bangumi 和 B 站挑番，选中后直接生成一张新的谱。',
+                          '从 Bangumi 和 B 站挑番，选中后直接生成一张新的谱。'
+                          '每个入口只保留一个动作，避免和首页重复。',
                           style: AppTextStyle.callout
                               .of(context)
                               .copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                        const SizedBox(height: 14),
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 10,
-                          children: [
-                            FilledButton.icon(
-                              onPressed: () => _openLibrary(0),
-                              icon: const GlyphIcon(
-                                AppGlyphs.importArrow,
-                                size: 17,
-                              ),
-                              label: const Text('导入 Bangumi 收藏'),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: () => _openLibrary(1),
-                              icon: const GlyphIcon(AppGlyphs.play, size: 17),
-                              label: const Text('浏览 B 站番剧'),
-                            ),
-                          ],
                         ),
                       ],
                     ),

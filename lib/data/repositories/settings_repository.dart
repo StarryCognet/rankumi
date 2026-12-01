@@ -12,6 +12,12 @@ class SettingsRepository {
   static const String updateCheckedAt = 'update_checked_at';
   static const String dismissedUpdateVersion = 'dismissed_update_version';
   static const String lastUsername = 'last_username';
+
+  /// 手动代理，例如 `127.0.0.1:7890`；空字符串表示跟随系统。
+  static const String proxyRules = 'proxy_rules';
+
+  /// 示例谱只种一次：用户删光所有谱后，重启不应再自动出现。
+  static const String demoSeeded = 'demo_seeded';
   static const String clientId = 'bangumi_client_id';
   static const String oauthRedirect = 'oauth_redirect';
 

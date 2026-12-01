@@ -7,15 +7,19 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants.dart';
 import '../../core/errors.dart';
+import '../../core/platform.dart';
+import '../../core/system_proxy.dart';
 import '../../data/app_database.dart';
 import '../../data/cover_cache.dart';
 import '../../data/sources/bangumi_web_session.dart';
 import '../../state/app_state.dart';
 import '../dialogs.dart';
+import '../export/export_service.dart';
 import '../glyphs.dart';
 import '../theme.dart';
 import '../widgets/bili_login_dialog.dart';
 import '../widgets/update_dialog.dart';
+import 'trash_page.dart';
 
 /// 设置与登录：邮箱密码优先，个人令牌兜底；另有用户名导入、主题、关于。
 class SettingsPage extends StatelessWidget {
@@ -51,8 +55,10 @@ class _SettingsTabState extends State<SettingsTab> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _username = TextEditingController();
+  final _proxy = TextEditingController();
 
   bool _busy = false;
+  bool _diagnosing = false;
   String? _error;
   String? _dbPath;
 
@@ -61,6 +67,7 @@ class _SettingsTabState extends State<SettingsTab> {
     super.initState();
     final app = context.read<AppState>();
     _username.text = app.webSession.username ?? app.username ?? '';
+    _proxy.text = app.proxyRules;
     _loadDbPath();
   }
 
@@ -69,6 +76,7 @@ class _SettingsTabState extends State<SettingsTab> {
     _email.dispose();
     _password.dispose();
     _username.dispose();
+    _proxy.dispose();
     super.dispose();
   }
 
@@ -180,12 +188,147 @@ class _SettingsTabState extends State<SettingsTab> {
       );
     } catch (error) {
       if (!mounted) return;
+      await showMessage(context, title: '清理失败', message: '$error');
+    }
+  }
+
+  Future<void> _saveProxy() async {
+    final app = context.read<AppState>();
+    await _run(() => app.setProxyRules(_proxy.text));
+    if (!mounted || _error != null) return;
+    await showMessage(
+      context,
+      title: '代理已应用',
+      message: _proxy.text.trim().isEmpty
+          ? '已恢复跟随系统代理。'
+          : '后续请求会走 ${_proxy.text.trim()}，不用重启 App。',
+    );
+  }
+
+  Future<void> _clearProxy() async {
+    _proxy.clear();
+    final app = context.read<AppState>();
+    await app.setProxyRules('');
+    if (!mounted) return;
+    await showMessage(context, title: '已恢复跟随系统代理', message: '代理设置已清空。');
+  }
+
+  Future<void> _runDiagnostics() async {
+    if (_diagnosing) return;
+    setState(() => _diagnosing = true);
+    try {
+      final app = context.read<AppState>();
+      final results = await app.diagnoseNetwork();
+      if (!mounted) return;
+      await showFloatingDialog<void>(
+        context: context,
+        child: AlertDialog(
+          title: '连接诊断',
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('好'),
+            ),
+          ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                SystemProxy.isOverridden
+                    ? '手动代理：${SystemProxy.rules}'
+                    : '跟随系统代理：${SystemProxy.detectedRules ?? '未检测到'}',
+                style: AppTextStyle.caption1.of(context).copyWith(
+                  color: context.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 12),
+              for (final result in results)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      GlyphIcon(
+                        result.ok ? Glyphs.check : Glyphs.close,
+                        size: 16,
+                        color: result.ok
+                            ? const Color(0xFF34C759)
+                            : context.colorScheme.error,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(result.name)),
+                      Text(
+                        result.ok ? result.detail : '失败',
+                        style: AppTextStyle.caption1.of(context).copyWith(
+                          color: context.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) setState(() => _error = '诊断失败：$error');
+    } finally {
+      if (mounted) setState(() => _diagnosing = false);
+    }
+  }
+
+  Future<void> _exportBackup() async {
+    final app = context.read<AppState>();
+    try {
+      final json = app.exportBackup();
+      final stamp = DateTime.now()
+          .toIso8601String()
+          .replaceAll(RegExp(r'[:.]'), '-')
+          .substring(0, 16);
+      final path = await ExportService.saveJson(json, 'rankumi-backup-$stamp');
+      if (!mounted) return;
+      if (isDesktop) {
+        if (path == null) return;
+        await showMessage(context, title: '备份已导出', message: path);
+      } else {
+        await showMessage(
+          context,
+          title: '备份已生成',
+          message: '已打开分享面板，请选择保存位置。',
+        );
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = '导出备份失败：$error');
+    }
+  }
+
+  Future<void> _importBackup() async {
+    try {
+      final text = await ExportService.pickJsonText();
+      if (text == null || !mounted) return;
+      final confirmed = await confirmDialog(
+        context,
+        title: '从备份恢复？',
+        message: '会导入备份里的所有谱，同 id 的谱会另存为副本；主题和用户名也会一并恢复。',
+        confirm: '导入',
+      );
+      if (!confirmed || !mounted) return;
+      final app = context.read<AppState>();
+      final count = await app.importBackup(text);
+      if (!mounted) return;
       await showMessage(
         context,
-        title: '清理失败',
-        message: '$error',
+        title: '导入完成',
+        message: '已导入 $count 张谱。',
       );
+    } catch (error) {
+      if (mounted) setState(() => _error = '导入备份失败：$error');
     }
+  }
+
+  Future<void> _openTrash() async {
+    await BaseNavigator.push<void>(context, const TrashPage());
+    if (mounted) setState(() {});
   }
 
   Future<void> _loginBili() async {
@@ -472,6 +615,81 @@ class _SettingsTabState extends State<SettingsTab> {
                 ),
                 const SizedBox(height: 16),
                 generateSection(
+                  title: '网络与代理',
+                  footer: '留空则跟随系统代理。Bangumi 和封面 CDN 在国内经常需要代理；'
+                      '保存后立即生效，不用重启。',
+                  items: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                      child: TextField(
+                        controller: _proxy,
+                        decoration: const InputDecoration(
+                          hintText: '例如 127.0.0.1:7890',
+                        ),
+                        onSubmitted: (_) => _saveProxy(),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: Row(
+                        children: [
+                          FilledButton(
+                            onPressed: _busy ? null : _saveProxy,
+                            child: const Text('保存并应用'),
+                          ),
+                          const SizedBox(width: 8),
+                          TextButton(
+                            onPressed: _busy ? null : _clearProxy,
+                            child: const Text('跟随系统'),
+                          ),
+                          const Spacer(),
+                          OutlinedButton(
+                            onPressed: _diagnosing ? null : _runDiagnostics,
+                            child: Text(_diagnosing ? '诊断中…' : '测试连接'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                      child: Text(
+                        SystemProxy.isOverridden
+                            ? '当前：手动代理 ${SystemProxy.rules}'
+                            : '当前：系统代理 ${SystemProxy.detectedRules ?? '未检测到'}',
+                        style: AppTextStyle.caption2.of(context).copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                generateSection(
+                  title: '数据与备份',
+                  footer: '备份包含所有谱、主题和用户名，不含密码和登录 cookie。',
+                  items: [
+                    DecorationListItem(
+                      leading: const GlyphIcon(AppGlyphs.exportArrow),
+                      title: const Text('导出全部备份'),
+                      subtitle: const Text('把所有谱保存成一个 JSON 文件'),
+                      onPressed: _exportBackup,
+                    ),
+                    DecorationListItem(
+                      leading: const GlyphIcon(AppGlyphs.importArrow),
+                      title: const Text('从备份恢复'),
+                      subtitle: const Text('支持全量备份和单张谱的 JSON'),
+                      onPressed: _importBackup,
+                    ),
+                    DecorationListItem(
+                      leading: const GlyphIcon(AppGlyphs.trash),
+                      title: Text('回收站（${app.trashedBoards.length}）'),
+                      subtitle: const Text('删除的谱会先放在这里，可恢复或彻底清空'),
+                      onPressed: _openTrash,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                generateSection(
                   title: '外观',
                   items: [
                     Padding(
@@ -494,7 +712,7 @@ class _SettingsTabState extends State<SettingsTab> {
                       child: Align(
                         alignment: Alignment.centerLeft,
                         child: Text(
-                          '配色',
+                          '主题',
                           style: AppTextStyle.caption1
                               .of(context)
                               .copyWith(color: scheme.onSurfaceVariant),
@@ -502,7 +720,7 @@ class _SettingsTabState extends State<SettingsTab> {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
                       child: Wrap(
                         spacing: 14,
                         runSpacing: 12,
@@ -514,6 +732,8 @@ class _SettingsTabState extends State<SettingsTab> {
                                   app.themeStyle == preset.style.name &&
                                   app.themeSeed == preset.seed.toARGB32(),
                               onTap: () {
+                                // 每套主题的配色与风格是配套的，不再拆开选，
+                                // 避免出现「没有名字」的交叉组合。
                                 app.setThemeStyle(preset.style.name);
                                 app.setThemeSeed(preset.seed.toARGB32());
                               },
@@ -522,82 +742,12 @@ class _SettingsTabState extends State<SettingsTab> {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          '风格',
-                          style: AppTextStyle.caption1
-                              .of(context)
-                              .copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: SegmentedControl<String>(
-                          segments: const [
-                            ('vivid', '鲜明'),
-                            ('soft', '柔和'),
-                            ('tinted', '沉浸'),
-                            ('monochrome', '单色'),
-                          ],
-                          value: app.themeStyle,
-                          onChanged: app.setThemeStyle,
-                        ),
-                      ),
-                    ),
-                    Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                      child: Surface(
-                        color: scheme.surfaceContainerHigh,
-                        shape: AppShape.md,
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 34,
-                                height: 34,
-                                decoration: BoxDecoration(
-                                  color: scheme.primary,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: GlyphIcon(
-                                  Glyphs.check,
-                                  size: 18,
-                                  color: scheme.onPrimary,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '主题预览',
-                                      style: AppTextStyle.subheadline.of(
-                                        context,
-                                        emphasized: true,
-                                      ),
-                                    ),
-                                    Text(
-                                      '配色和风格会应用到所有页面',
-                                      style: AppTextStyle.caption2
-                                          .of(context)
-                                          .copyWith(
-                                            color: scheme.onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const Chip(label: '标签', selected: true),
-                            ],
-                          ),
-                        ),
+                      child: Text(
+                        '每套主题自带配色和风格，选择后应用到所有页面。',
+                        style: AppTextStyle.caption2
+                            .of(context)
+                            .copyWith(color: scheme.onSurfaceVariant),
                       ),
                     ),
                   ],

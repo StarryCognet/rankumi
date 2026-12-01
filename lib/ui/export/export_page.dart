@@ -11,6 +11,7 @@ import '../../core/platform.dart';
 import '../../data/models/board.dart';
 import '../../state/app_state.dart';
 import '../../state/board_controller.dart';
+import '../breakpoints.dart';
 import '../dialogs.dart';
 import '../glyphs.dart';
 import 'export_service.dart';
@@ -36,7 +37,29 @@ class _ExportPageState extends State<ExportPage> {
   String? _previewError;
   String? _notice;
 
+  /// 一次可以导出多种模式；默认跟随当前模式。
+  late final Set<BoardMode> _modes = {widget.controller.board.mode};
+
+  /// 0 = 全部；否则只导出前 N 部。
+  int _topN = 0;
+
   BoardStyle get _style => widget.controller.board.style;
+
+  List<Board> _boardsToExport() {
+    final source = widget.controller.board;
+    final modes = BoardMode.values.where(_modes.contains).toList();
+    if (modes.isEmpty) modes.add(source.mode);
+    return [for (final mode in modes) _cloneForMode(source, mode)];
+  }
+
+  Board _cloneForMode(Board source, BoardMode mode) {
+    final board = source.copy();
+    board.mode = mode;
+    if (_topN > 0 && board.items.length > _topN) {
+      board.items.removeRange(_topN, board.items.length);
+    }
+    return board;
+  }
 
   @override
   void initState() {
@@ -85,7 +108,8 @@ class _ExportPageState extends State<ExportPage> {
       _previewError = null;
     });
     try {
-      final pngs = await ExportService.renderPngs(widget.controller.board);
+      final boards = _boardsToExport();
+      final pngs = await ExportService.renderPngs(boards.first);
       if (!mounted || generation != _generation) return;
       setState(() {
         _preview = pngs.isEmpty ? null : pngs.first;
@@ -105,14 +129,32 @@ class _ExportPageState extends State<ExportPage> {
     }
   }
 
+  Future<(List<Uint8List>, List<String>)> _renderSelection() async {
+    final pngs = <Uint8List>[];
+    final names = <String>[];
+    for (final board in _boardsToExport()) {
+      final pages = await ExportService.renderPngs(board);
+      for (var i = 0; i < pages.length; i++) {
+        pngs.add(pages[i]);
+        names.add(
+          pages.length == 1
+              ? '${board.title}-${board.mode.label}'
+              : '${board.title}-${board.mode.label}-${i + 1}',
+        );
+      }
+    }
+    return (pngs, names);
+  }
+
   Future<void> _savePng() async {
     if (_exporting) return;
     setState(() => _exporting = true);
     try {
-      final pngs = await ExportService.renderPngs(widget.controller.board);
+      final (pngs, names) = await _renderSelection();
       final path = await ExportService.savePngs(
         pngs,
         widget.controller.board.title,
+        names: names,
       );
       if (!mounted) return;
       if (isDesktop) {
@@ -132,8 +174,12 @@ class _ExportPageState extends State<ExportPage> {
     if (_exporting) return;
     setState(() => _exporting = true);
     try {
-      final pngs = await ExportService.renderPngs(widget.controller.board);
-      await ExportService.sharePngs(pngs, widget.controller.board.title);
+      final (pngs, names) = await _renderSelection();
+      await ExportService.sharePngs(
+        pngs,
+        widget.controller.board.title,
+        names: names,
+      );
     } catch (error) {
       _flash(error is ExportException ? error.message : '分享失败：$error');
     } finally {
@@ -170,10 +216,13 @@ class _ExportPageState extends State<ExportPage> {
         throw const FormatException('不是番谱导出的 JSON（缺少 items 列表）');
       }
       final app = context.read<AppState>();
-      await app.addBoardFromJson(decoded);
+      final board = await app.addBoardFromJson(decoded);
       if (!mounted) return;
-      final title = decoded['title'] as String? ?? '未命名谱';
-      await showMessage(context, title: '导入成功', message: '「$title」已加入首页。');
+      await showMessage(
+        context,
+        title: '导入成功',
+        message: '「${board.title}」已加入首页。',
+      );
       if (!mounted) return;
       Navigator.of(context).popUntil((route) => route.isFirst);
     } catch (error) {
@@ -211,7 +260,7 @@ class _ExportPageState extends State<ExportPage> {
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 980;
+          final wide = isExpandedWidth(constraints.maxWidth);
           final options = _optionsPanel(context);
           final preview = _previewPanel(context);
           if (!wide) {
@@ -320,6 +369,58 @@ class _ExportPageState extends State<ExportPage> {
                 '水印',
                 style.watermark,
                 (value) => _updateStyle((s) => s.watermark = value),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        _panel(
+          context,
+          title: '导出范围',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final mode in BoardMode.values)
+                    Chip(
+                      label: mode.label,
+                      selected: _modes.contains(mode),
+                      onPressed: () {
+                        setState(() {
+                          if (_modes.contains(mode) && _modes.length > 1) {
+                            _modes.remove(mode);
+                          } else {
+                            _modes.add(mode);
+                          }
+                        });
+                        _schedulePreview();
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '可以一次导出多种模式；预览显示第一个选中的模式。',
+                style: AppTextStyle.caption2
+                    .of(context)
+                    .copyWith(color: context.colorScheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 10),
+              SegmentedControl<int>(
+                segments: const [
+                  (0, '全部'),
+                  (50, '前 50'),
+                  (100, '前 100'),
+                  (200, '前 200'),
+                ],
+                value: _topN,
+                onChanged: (value) {
+                  setState(() => _topN = value);
+                  _schedulePreview();
+                },
               ),
             ],
           ),
@@ -440,13 +541,21 @@ class _ExportPageState extends State<ExportPage> {
                   style: AppTextStyle.subheadline.of(context, emphasized: true),
                 ),
                 const SizedBox(width: 8),
-                if (_pageCount > 1)
+                Text(
+                  _modes.map((mode) => mode.label).join(' / '),
+                  style: AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: scheme.onSurfaceVariant),
+                ),
+                if (_pageCount > 1) ...[
+                  const SizedBox(width: 8),
                   Text(
                     '共 $_pageCount 页',
                     style: AppTextStyle.caption1
                         .of(context)
                         .copyWith(color: scheme.onSurfaceVariant),
                   ),
+                ],
                 const Spacer(),
                 IconButton(
                   tooltip: '重新生成预览',

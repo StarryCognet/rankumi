@@ -78,7 +78,9 @@ class BoardItem {
   int? myRate;
   String? note;
 
-  int get effectiveRate => myRate ?? ref.collectionRate ?? 0;
+  /// 个人评分是唯一来源：导入时会把 Bangumi 收藏评分一次性写进 [myRate]，
+  /// 之后「未评分」用 0 表示，不再回落到收藏评分（否则用户清不掉评分）。
+  int get effectiveRate => myRate ?? 0;
 
   Map<String, dynamic> toJson() => {
     'ref': ref.toJson(),
@@ -87,20 +89,22 @@ class BoardItem {
     if (note != null) 'note': note,
   };
 
-  factory BoardItem.fromJson(Map<String, dynamic> json) => BoardItem(
-    ref: AnimeRef.fromJson(json['ref'] as Map<String, dynamic>),
-    tierId: json['tierId'] as String?,
-    myRate: (json['myRate'] as num?)?.toInt(),
-    note: json['note'] as String?,
-  );
+  factory BoardItem.fromJson(Map<String, dynamic> json) {
+    final ref = AnimeRef.fromJson(json['ref'] as Map<String, dynamic>);
+    final stored = json['myRate'];
+    return BoardItem(
+      ref: ref,
+      tierId: json['tierId'] as String?,
+      // 旧数据没有 myRate：把收藏评分迁移成个人评分，行为保持不变。
+      // 迁移后「未评分」会明确写 0，不会再被重新继承。
+      myRate: stored is num ? stored.toInt() : ref.collectionRate,
+      note: json['note'] as String?,
+    );
+  }
 
   /// 撤销栈用的轻量拷贝：ref 是不可变对象，直接共享。
-  BoardItem copy() => BoardItem(
-    ref: ref,
-    tierId: tierId,
-    myRate: myRate,
-    note: note,
-  );
+  BoardItem copy() =>
+      BoardItem(ref: ref, tierId: tierId, myRate: myRate, note: note);
 }
 
 /// 两两对决的进度。排序在排序完成后才写回 items。

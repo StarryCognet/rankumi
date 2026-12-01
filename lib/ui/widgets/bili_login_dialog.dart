@@ -73,7 +73,16 @@ class _BiliLoginDialogState extends State<_BiliLoginDialog> {
         _timer?.cancel();
       }
     } catch (error) {
-      if (mounted) setState(() => _error = '$error');
+      if (!mounted) return;
+      _timer?.cancel();
+      setState(() {
+        _error = '$error';
+        _finishing = false;
+        // 已扫码但换取登录态失败：二维码已不能再用，允许刷新重试。
+        if (_status == BilibiliQrStatus.confirmed) {
+          _status = BilibiliQrStatus.expired;
+        }
+      });
     }
   }
 
@@ -110,10 +119,10 @@ class _BiliLoginDialogState extends State<_BiliLoginDialog> {
           onPressed: () => Navigator.of(context).pop(false),
           child: const Text('取消'),
         ),
-        if (_status == BilibiliQrStatus.expired)
+        if (_status == BilibiliQrStatus.expired || _error != null)
           TextButton(
             onPressed: _refresh,
-            child: const Text('刷新二维码'),
+            child: Text(_error == null ? '刷新二维码' : '重试'),
           ),
       ],
       child: Column(
@@ -151,9 +160,9 @@ class _BiliLoginDialogState extends State<_BiliLoginDialog> {
               const SizedBox(width: 6),
               Text(
                 _statusText,
-                style: AppTextStyle.caption1.of(context).copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+                style: AppTextStyle.caption1
+                    .of(context)
+                    .copyWith(color: scheme.onSurfaceVariant),
               ),
             ],
           ),
@@ -161,18 +170,18 @@ class _BiliLoginDialogState extends State<_BiliLoginDialog> {
             const SizedBox(height: 8),
             Text(
               _error!,
-              style: AppTextStyle.caption2.of(context).copyWith(
-                color: scheme.error,
-              ),
+              style: AppTextStyle.caption2
+                  .of(context)
+                  .copyWith(color: scheme.error),
             ),
           ],
           const SizedBox(height: 4),
           Text(
             '登录只用于读取你自己的追番列表，不保存账号密码。',
             textAlign: TextAlign.center,
-            style: AppTextStyle.caption2.of(context).copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+            style: AppTextStyle.caption2
+                .of(context)
+                .copyWith(color: scheme.onSurfaceVariant),
           ),
         ],
       ),

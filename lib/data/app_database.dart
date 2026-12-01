@@ -24,9 +24,10 @@ class AppDatabase {
   static Future<AppDatabase> openAt(String path) async {
     final db = await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: _createSchema,
+      onUpgrade: _upgradeSchema,
     );
     return AppDatabase(db);
   }
@@ -45,6 +46,26 @@ class AppDatabase {
       CREATE TABLE settings(
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
+      )
+    ''');
+    await _createTrashTable(db);
+  }
+
+  static Future<void> _upgradeSchema(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    if (oldVersion < 2) await _createTrashTable(db);
+  }
+
+  static Future<void> _createTrashTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS trash(
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        data TEXT NOT NULL,
+        deleted_at INTEGER NOT NULL
       )
     ''');
   }
@@ -74,6 +95,31 @@ class AppDatabase {
 
   Future<void> deleteBoard(String id) async {
     await db.delete('boards', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// 删除先进回收站；真正清空由用户主动操作。
+  Future<void> trashBoard(Map<String, dynamic> json) async {
+    await db.insert('trash', {
+      'id': json['id'],
+      'title': json['title'] ?? '未命名谱',
+      'data': jsonEncode(json),
+      'deleted_at': DateTime.now().millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<List<Map<String, dynamic>>> loadTrashedBoards() async {
+    final rows = await db.query('trash', orderBy: 'deleted_at DESC');
+    return rows
+        .map((row) => jsonDecode(row['data'] as String) as Map<String, dynamic>)
+        .toList();
+  }
+
+  Future<void> removeTrashedBoard(String id) async {
+    await db.delete('trash', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> clearTrash() async {
+    await db.delete('trash');
   }
 
   Future<void> setSetting(String key, String value) async {

@@ -76,7 +76,16 @@ class BilibiliIndexSchema {
 class BilibiliApi {
   BilibiliApi({JsonHttp? http}) : _http = http ?? JsonHttp();
 
-  final JsonHttp _http;
+  JsonHttp _http;
+
+  /// 代理变化后重建 HTTP 客户端，并丢弃依赖网络的缓存。
+  void refreshClient() {
+    _http.close();
+    _http = JsonHttp();
+    _pageCache.clear();
+    _schema = null;
+    _schemaAt = null;
+  }
 
   static const _headers = {
     'Referer': kBilibiliReferer,
@@ -112,8 +121,8 @@ class BilibiliApi {
         BilibiliFilterOption('3', '美国'),
         BilibiliFilterOption(
           '1,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27'
-          ',28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49'
-          ',50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70',
+              ',28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49'
+              ',50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70',
           '其他',
         ),
       ],
@@ -194,9 +203,8 @@ class BilibiliApi {
     }
     try {
       final data = await _http.getJson(
-        Uri.parse('$kBilibiliApiBase/pgc/season/index/condition').replace(
-          queryParameters: {'season_type': '1', 'type': '1'},
-        ),
+        Uri.parse('$kBilibiliApiBase/pgc/season/index/condition')
+            .replace(queryParameters: {'season_type': '1', 'type': '1'}),
         headers: _headers,
       );
       final payload = data is Map<String, dynamic> ? data['data'] : null;
@@ -272,11 +280,9 @@ class BilibiliApi {
     bool forceRefresh = false,
   }) async {
     final sortedKeys = filters.keys.toList()..sort();
-    final filterKey = [
-      for (final key in sortedKeys) '$key=${filters[key]}',
-    ].join('&');
-    final cacheKey =
-        '$page|$pageSize|$type|$order|$sort|$filterKey';
+    final filterKey = [for (final key in sortedKeys) '$key=${filters[key]}']
+        .join('&');
+    final cacheKey = '$page|$pageSize|$type|$order|$sort|$filterKey';
     final cached = _pageCache[cacheKey];
     if (!forceRefresh &&
         cached != null &&
@@ -315,6 +321,10 @@ class BilibiliApi {
       hasNext: (payload['has_next'] as num?)?.toInt() == 1,
     );
     _pageCache[cacheKey] = (DateTime.now(), result);
+    // 索引页缓存只服务于来回翻页，不能让长期浏览无限吃内存。
+    while (_pageCache.length > 60) {
+      _pageCache.remove(_pageCache.keys.first);
+    }
     return result;
   }
 

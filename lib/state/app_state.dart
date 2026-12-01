@@ -6,7 +6,9 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../core/constants.dart';
 import '../core/errors.dart';
+import '../core/system_proxy.dart';
 import '../data/app_database.dart';
+import '../data/cover_cache.dart';
 import '../data/models/board.dart';
 import '../data/models/tier.dart';
 import '../data/repositories/board_repository.dart';
@@ -47,10 +49,12 @@ class AppState extends ChangeNotifier {
   final UpdateService updateService;
 
   List<Board> boards = [];
+  List<Board> trashedBoards = [];
   String? username;
   String themeMode = 'system';
   String themeStyle = 'vivid';
   int themeSeed = 0xFFFF7A59;
+  String proxyRules = '';
   String appVersion = kAppVersion;
   DateTime? lastUpdateCheck;
   String? dismissedUpdateVersion;
@@ -87,11 +91,22 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> init() async {
-    themeMode = await settings.get(SettingsRepository.themeMode) ?? 'system';
+    final storedThemeMode = await settings.get(SettingsRepository.themeMode);
+    themeMode = storedThemeMode ?? 'system';
     themeStyle = await settings.get(SettingsRepository.themeStyle) ?? 'vivid';
     themeSeed =
         int.tryParse(await settings.get(SettingsRepository.themeSeed) ?? '') ??
         0xFFFF7A59;
+    proxyRules = await settings.get(SettingsRepository.proxyRules) ?? '';
+    if (proxyRules.trim().isNotEmpty) {
+      SystemProxy.setOverride(proxyRules);
+      // bootstrap 时网络客户端已经按系统代理建好了，这里立刻换成手动代理。
+      bangumi.refreshClient();
+      bilibili.refreshClient();
+      webSession.refreshClient();
+      biliSession.refreshClient();
+      resetRankumiCacheManager();
+    }
     username = await settings.get(SettingsRepository.lastUsername);
     lastUpdateCheck = DateTime.fromMillisecondsSinceEpoch(
       int.tryParse(
@@ -134,10 +149,25 @@ class AppState extends ChangeNotifier {
     }
 
     boards = await boardsRepo.loadAll();
-    if (boards.isEmpty) {
-      final demo = Board.demo();
-      await boardsRepo.save(demo);
-      boards = [demo];
+    trashedBoards = (await db.loadTrashedBoards())
+        .map(Board.fromJson)
+        .toList();
+    final demoSeeded =
+        await settings.get(SettingsRepository.demoSeeded) == 'true';
+    if (!demoSeeded) {
+      // 第一次启动只处理一次：老用户已有谱或改过设置就只记标记；
+      // 只有真正的新用户才种一张示例谱，之后删光也不会复活。
+      final hadProfile =
+          storedThemeMode != null ||
+          (username != null && username!.isNotEmpty) ||
+          webSession.isLoggedIn ||
+          biliSession.isLoggedIn;
+      if (boards.isEmpty && !hadProfile) {
+        final demo = Board.demo();
+        await boardsRepo.save(demo);
+        boards = [demo];
+      }
+      await settings.set(SettingsRepository.demoSeeded, 'true');
     }
     boards.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     initialized = true;
@@ -236,12 +266,26 @@ class AppState extends ChangeNotifier {
     return board;
   }
 
-  Future<void> addBoardFromJson(Map<String, dynamic> json) async {
-    final board = Board.fromJson(json);
+  /// 从 JSON 导入一张谱。
+  /// 同 id 已存在时不覆盖，而是生成新 id、标题加「（导入）」，返回实际导入的谱。
+  Future<Board> addBoardFromJson(Map<String, dynamic> json) async {
+    final parsed = Board.fromJson(json);
+    final conflict = boards.any((b) => b.id == parsed.id);
+    final board = conflict
+        ? Board.fromJson({
+            ...json,
+            'id': null,
+            'title': parsed.title.trim().isEmpty
+                ? '导入的谱'
+                : '${parsed.title}（导入）',
+          })
+        : parsed;
     await boardsRepo.save(board);
     boards.removeWhere((b) => b.id == board.id);
     boards.insert(0, board);
+    boards.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     notifyListeners();
+    return board;
   }
 
   /// 编辑器自动保存时用 `notify: false`：只落库和更新内存，
@@ -258,10 +302,100 @@ class AppState extends ChangeNotifier {
     if (notify) notifyListeners();
   }
 
+  /// 不写库，只让首页/探索重建。
+  /// 编辑器自动保存已经落库，返回时若没有新改动就走这里，避免刷新 updatedAt。
+  void notifyBoardListChanged() => notifyListeners();
+
+  /// 删除先移入回收站，用户可以在设置里恢复或彻底清空。
   Future<void> deleteBoard(String id) async {
-    await boardsRepo.delete(id);
-    boards.removeWhere((b) => b.id == id);
+    final index = boards.indexWhere((board) => board.id == id);
+    if (index >= 0) {
+      final board = boards[index];
+      // 先写回收站，再删正式表：任一步失败都不会把谱直接弄丢。
+      await db.trashBoard(board.toJson());
+      await boardsRepo.delete(id);
+      boards.removeAt(index);
+      trashedBoards.insert(0, board);
+    } else {
+      await boardsRepo.delete(id);
+    }
     notifyListeners();
+  }
+
+  Future<void> restoreBoard(String id) async {
+    final index = trashedBoards.indexWhere((board) => board.id == id);
+    if (index < 0) return;
+    final board = trashedBoards.removeAt(index);
+    await boardsRepo.save(board);
+    boards.insert(0, board);
+    boards.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    await db.removeTrashedBoard(id);
+    notifyListeners();
+  }
+
+  Future<void> purgeTrashedBoard(String id) async {
+    await db.removeTrashedBoard(id);
+    trashedBoards.removeWhere((board) => board.id == id);
+    notifyListeners();
+  }
+
+  Future<void> emptyTrash() async {
+    await db.clearTrash();
+    trashedBoards.clear();
+    notifyListeners();
+  }
+
+  /// 全量备份：所有谱 + 非敏感设置，便于换机和灾难恢复。
+  String exportBackup() {
+    return const JsonEncoder.withIndent('  ').convert({
+      'format': 'rankumi-backup',
+      'version': 1,
+      'exportedAt': DateTime.now().toIso8601String(),
+      'boards': [for (final board in boards) board.toJson()],
+      'settings': {
+        'themeMode': themeMode,
+        'themeStyle': themeStyle,
+        'themeSeed': themeSeed,
+        'username': username ?? '',
+        'proxyRules': proxyRules,
+      },
+    });
+  }
+
+  /// 导入备份。兼容单张谱的 JSON 和全量备份；同 id 的谱会生成新 id。
+  Future<int> importBackup(String raw) async {
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('不是有效的番谱备份文件');
+    }
+    if (decoded['format'] == 'rankumi-backup') {
+      final list = decoded['boards'];
+      if (list is! List) throw const FormatException('备份里没有 boards 列表');
+      var imported = 0;
+      for (final entry in list.whereType<Map<String, dynamic>>()) {
+        await addBoardFromJson(entry);
+        imported++;
+      }
+      final settingsMap = decoded['settings'];
+      if (settingsMap is Map) {
+        final mode = settingsMap['themeMode'];
+        final style = settingsMap['themeStyle'];
+        final seed = settingsMap['themeSeed'];
+        final name = settingsMap['username'];
+        final proxy = settingsMap['proxyRules'];
+        if (mode is String && mode.isNotEmpty) await setThemeMode(mode);
+        if (style is String && style.isNotEmpty) await setThemeStyle(style);
+        if (seed is num) await setThemeSeed(seed.toInt());
+        if (name is String && name.isNotEmpty) await setUsername(name);
+        if (proxy is String) await setProxyRules(proxy);
+      }
+      return imported;
+    }
+    if (decoded['items'] is! List) {
+      throw const FormatException('不是番谱导出的 JSON（缺少 items 列表）');
+    }
+    await addBoardFromJson(decoded);
+    return 1;
   }
 
   Future<void> duplicateBoard(Board source) async {
@@ -301,6 +435,52 @@ class AppState extends ChangeNotifier {
     username = value.trim();
     await settings.set(SettingsRepository.lastUsername, username ?? '');
     notifyListeners();
+  }
+
+  /// 保存手动代理并立刻重建所有网络客户端，不用重启 App。
+  Future<void> setProxyRules(String raw) async {
+    proxyRules = raw.trim();
+    await settings.set(SettingsRepository.proxyRules, proxyRules);
+    SystemProxy.setOverride(proxyRules);
+    bangumi.refreshClient();
+    bilibili.refreshClient();
+    webSession.refreshClient();
+    biliSession.refreshClient();
+    resetRankumiCacheManager();
+    notifyListeners();
+  }
+
+  /// 四项连通性自检：Bangumi API、B 站 API、封面 CDN、GitHub Releases。
+  Future<List<NetworkProbe>> diagnoseNetwork() async {
+    final client = SystemProxy.createHttpClient();
+    Future<NetworkProbe> probe(String name, String url) async {
+      try {
+        final request = await client
+            .headUrl(Uri.parse(url))
+            .timeout(const Duration(seconds: 12));
+        final response = await request.close().timeout(
+          const Duration(seconds: 12),
+        );
+        await response.drain<void>();
+        return NetworkProbe(name, true, 'HTTP ${response.statusCode}');
+      } catch (error) {
+        return NetworkProbe(name, false, '$error');
+      }
+    }
+
+    try {
+      return await Future.wait([
+        probe('Bangumi API', '$kBangumiApiBase/v0/subjects/2'),
+        probe('B 站 API', '$kBilibiliApiBase/x/web-interface/nav'),
+        probe('Bangumi 封面 CDN', 'https://lain.bgm.tv'),
+        probe(
+          'GitHub Releases',
+          'https://github.com/StarryCognet/rankumi/releases.atom',
+        ),
+      ]);
+    } finally {
+      client.close(force: true);
+    }
   }
 
   Future<void> saveClientConfig({
@@ -462,4 +642,12 @@ class AppState extends ChangeNotifier {
 
   Board decodeBoard(String raw) =>
       Board.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+}
+
+class NetworkProbe {
+  const NetworkProbe(this.name, this.ok, this.detail);
+
+  final String name;
+  final bool ok;
+  final String detail;
 }

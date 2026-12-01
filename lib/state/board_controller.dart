@@ -7,6 +7,8 @@ import '../data/models/board.dart';
 import '../data/models/tier.dart';
 import 'app_state.dart';
 
+enum BoardSaveStatus { idle, saving, saved, failed }
+
 /// 单张榜单的编辑控制器：撤销/重做、四种模式、自动保存、对决进度。
 class BoardController extends ChangeNotifier {
   BoardController({required this.board, required this.app});
@@ -18,11 +20,22 @@ class BoardController extends ChangeNotifier {
   final List<Board> _redoStack = [];
   Timer? _saveTimer;
   bool _disposed = false;
+  bool _dirty = false;
+  int _saveRevision = 0;
+  BoardSaveStatus _saveStatus = BoardSaveStatus.idle;
+  String? _saveError;
+  DateTime? _lastSavedAt;
 
   bool get canUndo => _undoStack.isNotEmpty;
   bool get canRedo => _redoStack.isNotEmpty;
 
   int get itemCount => board.items.length;
+
+  /// 自动保存状态，编辑器据此显示「保存中 / 已保存 / 失败重试」。
+  BoardSaveStatus get saveStatus => _saveStatus;
+  String? get saveError => _saveError;
+  DateTime? get lastSavedAt => _lastSavedAt;
+  bool get hasUnsavedChanges => _dirty;
 
   // ---------------------------------------------------------------- 基础
 
@@ -34,25 +47,68 @@ class BoardController extends ChangeNotifier {
 
   void _changed({bool save = true}) {
     board.updatedAt = DateTime.now().millisecondsSinceEpoch;
+    if (save) {
+      _dirty = true;
+      _saveRevision++;
+      _saveStatus = BoardSaveStatus.saving;
+      _saveError = null;
+    }
     notifyListeners();
     if (save) _scheduleSave();
   }
 
   void _scheduleSave() {
     _saveTimer?.cancel();
+    final revision = _saveRevision;
     _saveTimer = Timer(const Duration(milliseconds: 500), () async {
       if (_disposed) return;
       try {
         await app.saveBoard(board, notify: false);
+        if (_disposed) return;
+        if (revision == _saveRevision) {
+          _dirty = false;
+          _saveStatus = BoardSaveStatus.saved;
+          _lastSavedAt = DateTime.now();
+          _saveError = null;
+        }
       } catch (error) {
+        if (_disposed) return;
+        _saveStatus = BoardSaveStatus.failed;
+        _saveError = '$error';
         debugPrint('保存榜单失败: $error');
       }
+      if (!_disposed) notifyListeners();
     });
   }
 
   Future<void> flush() async {
     _saveTimer?.cancel();
-    await app.saveBoard(board);
+    // 只是打开看一眼就返回：不要保存，否则会把 updatedAt 顶到最前面。
+    // 但自动保存已经落库、只是没通知首页，这里补一次列表刷新。
+    if (!_dirty && _saveStatus != BoardSaveStatus.failed) {
+      app.notifyBoardListChanged();
+      return;
+    }
+    final revision = _saveRevision;
+    _saveStatus = BoardSaveStatus.saving;
+    notifyListeners();
+    try {
+      await app.saveBoard(board);
+      if (_disposed) return;
+      if (revision == _saveRevision) {
+        _dirty = false;
+        _saveStatus = BoardSaveStatus.saved;
+        _lastSavedAt = DateTime.now();
+        _saveError = null;
+      }
+    } catch (error) {
+      if (_disposed) return;
+      _saveStatus = BoardSaveStatus.failed;
+      _saveError = '$error';
+      debugPrint('保存榜单失败: $error');
+    } finally {
+      if (!_disposed) notifyListeners();
+    }
   }
 
   void undo() {
@@ -134,8 +190,59 @@ class BoardController extends ChangeNotifier {
   void setRate(String key, int? rate) {
     final item = board.itemByKey(key);
     if (item == null) return;
+    // null = 用户明确取消评分，存 0 而不是 null：
+    // 否则重新加载时会被 BoardItem.fromJson 迁移回 Bangumi 收藏评分。
+    final next = rate ?? 0;
+    if (item.effectiveRate == next) return;
     _pushUndo();
-    item.myRate = rate;
+    item.myRate = next;
+    _changed();
+  }
+
+  /// 批量评分：一次撤销、一次通知，避免几百个条目把撤销栈塞满。
+  int setRateMany(Iterable<String> keys, int? rate) {
+    final next = rate ?? 0;
+    final targets = <BoardItem>[];
+    for (final key in keys) {
+      final item = board.itemByKey(key);
+      if (item != null && item.effectiveRate != next) targets.add(item);
+    }
+    if (targets.isEmpty) return 0;
+    _pushUndo();
+    for (final item in targets) {
+      item.myRate = next;
+    }
+    _changed();
+    return targets.length;
+  }
+
+  /// 用 Bangumi 收藏评分填充还没有个人评分的条目。
+  int fillRatesFromCollection() {
+    final targets = board.items
+        .where(
+          (item) =>
+              item.effectiveRate == 0 &&
+              item.ref.collectionRate != null &&
+              item.ref.collectionRate! > 0,
+        )
+        .toList();
+    if (targets.isEmpty) return 0;
+    _pushUndo();
+    for (final item in targets) {
+      item.myRate = item.ref.collectionRate;
+    }
+    _changed();
+    return targets.length;
+  }
+
+  void setNote(String key, String? note) {
+    final item = board.itemByKey(key);
+    if (item == null) return;
+    final trimmed = note?.trim();
+    final next = (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    if (item.note == next) return;
+    _pushUndo();
+    item.note = next;
     _changed();
   }
 
@@ -188,7 +295,7 @@ class BoardController extends ChangeNotifier {
     if (item == null) return;
     _pushUndo();
     board.items.remove(item);
-    item.myRate = rate;
+    item.myRate = rate ?? 0;
     final value = item.effectiveRate;
     final group = board.items.where((i) => i.effectiveRate == value).toList();
     final safeIndex = index.clamp(0, group.length);
@@ -220,6 +327,141 @@ class BoardController extends ChangeNotifier {
     final item = board.items.removeAt(index);
     board.items.insert(target, item);
     _changed();
+  }
+
+  /// 批量移档：保持所选条目之间的相对顺序，统一追加到目标档位末尾。
+  int moveItemsToTier(Iterable<String> keys, String? tierId) {
+    final targets = <BoardItem>[];
+    for (final key in keys) {
+      final item = board.itemByKey(key);
+      if (item != null && item.tierId != tierId) targets.add(item);
+    }
+    if (targets.isEmpty) return 0;
+    _pushUndo();
+    final targetSet = targets.toSet();
+    board.items.removeWhere(targetSet.contains);
+    for (final item in targets) {
+      item.tierId = tierId;
+    }
+    final group = board.items.where((item) => item.tierId == tierId).toList();
+    final insertAt = group.isEmpty
+        ? board.items.length
+        : board.items.indexOf(group.last) + 1;
+    board.items.insertAll(insertAt, targets);
+    _changed();
+    return targets.length;
+  }
+
+  /// 批量移除：一次撤销，且同步清理对决队列。
+  int removeItems(Iterable<String> keys) {
+    final keySet = keys.toSet();
+    final targets = board.items
+        .where((item) => keySet.contains(item.ref.key))
+        .toList();
+    if (targets.isEmpty) return 0;
+    _pushUndo();
+    board.items.removeWhere((item) => keySet.contains(item.ref.key));
+    board.duel.pending.removeWhere(keySet.contains);
+    board.duel.sorted.removeWhere(keySet.contains);
+    final current = board.duel.currentKey;
+    if (current != null && keySet.contains(current)) {
+      board.duel.currentKey = null;
+      _advanceDuel();
+    }
+    _changed();
+    return targets.length;
+  }
+
+  /// 把未分级条目按评分均分到现有档位，档位内按评分从高到低。
+  /// 没有评分的条目留在「未分级」，不会被强行塞进档位。
+  int autoAssignTiersByScore() {
+    if (board.tiers.isEmpty) return 0;
+    final scored = <(BoardItem, double)>[];
+    for (final item in board.items) {
+      final score = _scoreOf(item);
+      if (score != null) scored.add((item, score));
+    }
+    if (scored.isEmpty) return 0;
+    scored.sort((a, b) => b.$2.compareTo(a.$2));
+    final targets = <String, String?>{};
+    for (var i = 0; i < scored.length; i++) {
+      final tierIndex = (i * board.tiers.length) ~/ scored.length;
+      targets[scored[i].$1.ref.key] =
+          board.tiers[tierIndex.clamp(0, board.tiers.length - 1)].id;
+    }
+    for (final item in board.items) {
+      if (_scoreOf(item) == null) targets[item.ref.key] = null;
+    }
+    final changed = board.items
+        .where((item) => targets[item.ref.key] != item.tierId)
+        .length;
+    if (changed == 0) return 0;
+    _pushUndo();
+    for (final item in board.items) {
+      item.tierId = targets[item.ref.key];
+    }
+    _reorderByTiersAndScore();
+    _changed();
+    return changed;
+  }
+
+  /// 数字/对决模式：按评分从高到低重排，未评分的按原顺序排在后面。
+  int autoRankByScore() {
+    final before = board.items.map((item) => item.ref.key).toList();
+    final indexed = board.items.indexed.toList();
+    indexed.sort((a, b) {
+      final sa = _scoreOf(a.$2);
+      final sb = _scoreOf(b.$2);
+      if (sa == null && sb == null) return a.$1.compareTo(b.$1);
+      if (sa == null) return 1;
+      if (sb == null) return -1;
+      final byScore = sb.compareTo(sa);
+      return byScore != 0 ? byScore : a.$1.compareTo(b.$1);
+    });
+    final next = indexed.map((entry) => entry.$2).toList();
+    final nextKeys = next.map((item) => item.ref.key).toList();
+    if (_sameOrder(before, nextKeys)) return 0;
+    _pushUndo();
+    board.items
+      ..clear()
+      ..addAll(next);
+    _changed();
+    return next.length;
+  }
+
+  double? _scoreOf(BoardItem item) {
+    if (item.ref.bangumiScore != null) return item.ref.bangumiScore;
+    if (item.ref.bilibiliScore != null) return item.ref.bilibiliScore;
+    if (item.effectiveRate > 0) return item.effectiveRate.toDouble();
+    return null;
+  }
+
+  void _reorderByTiersAndScore() {
+    final tierOrder = {for (var i = 0; i < board.tiers.length; i++) board.tiers[i].id: i};
+    final indexed = board.items.indexed.toList();
+    indexed.sort((a, b) {
+      final ta = a.$2.tierId == null ? board.tiers.length : tierOrder[a.$2.tierId]!;
+      final tb = b.$2.tierId == null ? board.tiers.length : tierOrder[b.$2.tierId]!;
+      if (ta != tb) return ta.compareTo(tb);
+      final sa = _scoreOf(a.$2);
+      final sb = _scoreOf(b.$2);
+      if (sa == null && sb == null) return a.$1.compareTo(b.$1);
+      if (sa == null) return 1;
+      if (sb == null) return -1;
+      final byScore = sb.compareTo(sa);
+      return byScore != 0 ? byScore : a.$1.compareTo(b.$1);
+    });
+    board.items
+      ..clear()
+      ..addAll(indexed.map((entry) => entry.$2));
+  }
+
+  static bool _sameOrder(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   // ---------------------------------------------------------------- 档位
@@ -269,6 +511,46 @@ class BoardController extends ChangeNotifier {
     final tier = board.tiers.removeAt(index);
     board.tiers.insert(target, tier);
     _changed();
+  }
+
+  /// 套用档位预设。按「原档位序号」映射到新档位，尽量保留用户已有的分档。
+  void applyTierPreset(List<Tier> preset) {
+    if (preset.isEmpty) return;
+    final oldIndex = <String, int>{
+      for (var i = 0; i < board.tiers.length; i++) board.tiers[i].id: i,
+    };
+    final assignments = <String, int?>{};
+    for (final item in board.items) {
+      assignments[item.ref.key] =
+          item.tierId == null ? null : oldIndex[item.tierId];
+    }
+    _pushUndo();
+    board.tiers
+      ..clear()
+      ..addAll(
+        preset.map(
+          (tier) => Tier(name: tier.name, colorValue: tier.colorValue),
+        ),
+      );
+    for (final item in board.items) {
+      final index = assignments[item.ref.key];
+      item.tierId = index == null
+          ? null
+          : board.tiers[index.clamp(0, board.tiers.length - 1)].id;
+    }
+    _changed();
+  }
+
+  /// 把所有条目退回「未分级」，档位本身保留。
+  int clearTierAssignments() {
+    final targets = board.items.where((item) => item.tierId != null).toList();
+    if (targets.isEmpty) return 0;
+    _pushUndo();
+    for (final item in targets) {
+      item.tierId = null;
+    }
+    _changed();
+    return targets.length;
   }
 
   // ---------------------------------------------------------------- 对决

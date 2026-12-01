@@ -9,6 +9,7 @@ import '../../data/cover_cache.dart';
 import '../../data/models/anime_ref.dart';
 import '../../data/models/board.dart';
 import '../../state/board_controller.dart';
+import '../dialogs.dart';
 import '../glyphs.dart';
 import 'poster_card.dart';
 
@@ -123,6 +124,43 @@ Future<void> showItemSheet(
                     ),
                   ],
                 ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Text('短评 / 备注', style: AppTextStyle.headline.of(sheetContext)),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: () async {
+                        final note = await promptLongText(
+                          sheetContext,
+                          title: '短评 / 备注',
+                          initial: current.note ?? '',
+                          hint: '写一句你对这部番的看法，只保存在本机',
+                        );
+                        if (note == null) return;
+                        controller.setNote(current.ref.key, note);
+                      },
+                      child: Text(current.note == null ? '添加' : '编辑'),
+                    ),
+                  ],
+                ),
+                if (current.note != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      current.note!,
+                      style: AppTextStyle.body
+                          .of(sheetContext)
+                          .copyWith(color: scheme.onSurfaceVariant, height: 1.5),
+                    ),
+                  )
+                else
+                  Text(
+                    '还没有写短评。',
+                    style: AppTextStyle.caption1
+                        .of(sheetContext)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  ),
                 if (controller.board.mode == BoardMode.tier) ...[
                   const SizedBox(height: 18),
                   Text('移动到档位', style: AppTextStyle.headline.of(sheetContext)),

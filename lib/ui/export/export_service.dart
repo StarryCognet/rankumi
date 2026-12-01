@@ -123,19 +123,24 @@ class ExportService {
   }
 
   /// 桌面返回保存路径（取消返回 null）；Android 静默存相册后返回 null。
+  ///
+  /// [names] 用于多模式导出时给每张图单独命名；不传时沿用
+  /// `suggestedName-1.png` 的旧行为。
   static Future<String?> savePngs(
     List<Uint8List> pngs,
-    String suggestedName,
-  ) async {
+    String suggestedName, {
+    List<String>? names,
+  }) async {
     if (pngs.isEmpty) return null;
     if (!isDesktop) {
-      await _savePngsToGallery(pngs, suggestedName);
+      await _savePngsToGallery(pngs, suggestedName, names: names);
       return null;
     }
     if (pngs.length == 1) {
+      final name = names?.isNotEmpty == true ? names!.first : suggestedName;
       final location = await getSaveLocation(
         acceptedTypeGroups: const [_pngGroup],
-        suggestedName: _fileName(suggestedName, 'png'),
+        suggestedName: _fileName(name, 'png'),
       );
       if (location == null) return null;
       final path = _ensureExtension(location.path, 'png');
@@ -147,7 +152,10 @@ class ExportService {
     if (directory == null) return null;
     final base = _baseName(suggestedName);
     for (var i = 0; i < pngs.length; i++) {
-      final path = p.join(directory, '$base-${i + 1}.png');
+      final name = names?.length == pngs.length
+          ? _baseName(names![i])
+          : '$base-${i + 1}';
+      final path = p.join(directory, '$name.png');
       await File(path).writeAsBytes(pngs[i], flush: true);
     }
     return directory;
@@ -155,8 +163,9 @@ class ExportService {
 
   static Future<void> _savePngsToGallery(
     List<Uint8List> pngs,
-    String suggestedName,
-  ) async {
+    String suggestedName, {
+    List<String>? names,
+  }) async {
     var access = await Gal.hasAccess();
     if (!access) access = await Gal.requestAccess();
     if (!access) {
@@ -165,7 +174,10 @@ class ExportService {
     final base = _baseName(suggestedName);
     try {
       for (var i = 0; i < pngs.length; i++) {
-        await Gal.putImageBytes(pngs[i], name: '${base}_${i + 1}');
+        final name = names?.length == pngs.length
+            ? _baseName(names![i])
+            : '${base}_${i + 1}';
+        await Gal.putImageBytes(pngs[i], name: name);
       }
     } on GalException catch (error) {
       throw ExportException('保存到相册失败：${error.type.message}');
@@ -174,24 +186,27 @@ class ExportService {
 
   static Future<void> sharePngs(
     List<Uint8List> pngs,
-    String suggestedName,
-  ) async {
+    String suggestedName, {
+    List<String>? names,
+  }) async {
     if (pngs.isEmpty) return;
     final directory = await getTemporaryDirectory();
     final base = _baseName(suggestedName);
     final files = <XFile>[];
-    final names = <String>[];
+    final fileNames = <String>[];
     for (var i = 0; i < pngs.length; i++) {
-      final name = '${base}_${i + 1}.png';
+      final name = names?.length == pngs.length
+          ? '${_baseName(names![i])}.png'
+          : '${base}_${i + 1}.png';
       final file = File(p.join(directory.path, name));
       await file.writeAsBytes(pngs[i], flush: true);
       files.add(XFile(file.path, mimeType: 'image/png'));
-      names.add(name);
+      fileNames.add(name);
     }
     await SharePlus.instance.share(
       ShareParams(
         files: files,
-        fileNameOverrides: names,
+        fileNameOverrides: fileNames,
         text: '来自 $kAppFullName',
       ),
     );

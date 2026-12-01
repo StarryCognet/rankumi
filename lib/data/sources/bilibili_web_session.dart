@@ -27,10 +27,16 @@ class BilibiliWebSession {
       'AppleWebKit/537.36 (KHTML, like Gecko) '
       'Chrome/131.0.0.0 Safari/537.36';
 
-  final HttpClient _client;
+  HttpClient _client;
   final Map<String, String> _cookies = {};
   int? _uid;
   String? _name;
+
+  /// 代理变化后重建底层 HttpClient。
+  void refreshClient() {
+    _client.close(force: true);
+    _client = SystemProxy.createHttpClient();
+  }
 
   int? get uid => _uid;
   String? get username => _name;

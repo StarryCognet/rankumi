@@ -2,6 +2,7 @@ import '../../core/constants.dart';
 import '../../core/errors.dart';
 import '../../core/http_json.dart';
 import '../models/anime_ref.dart';
+import '../models/bangumi_client.dart';
 
 /// Bangumi 搜索筛选。字段与 `/v0/search/subjects` 一致。
 class BangumiSearchOptions {
@@ -43,9 +44,16 @@ class BangumiSearchOptions {
 class BangumiApi {
   BangumiApi({JsonHttp? http}) : _http = http ?? JsonHttp();
 
-  final JsonHttp _http;
+  JsonHttp _http;
   final Map<String, (DateTime, List<AnimeRef>)> _searchCache = {};
   String? _token;
+
+  /// 代理变化后重建 HTTP 客户端，否则旧 client 仍然走旧代理。
+  void refreshClient() {
+    _http.close();
+    _http = JsonHttp();
+    _searchCache.clear();
+  }
 
   void setToken(String? token) => _token = token;
 
@@ -102,6 +110,185 @@ class BangumiApi {
     );
     if (data is Map<String, dynamic>) return _subjectToRef(data);
     return null;
+  }
+
+  /// 条目完整详情：简介、评分、标签、infobox。
+  Future<BangumiSubjectDetail?> getSubjectDetail(int id) async {
+    final data = await _http.getJson(
+      Uri.parse('$kBangumiApiBase/v0/subjects/$id'),
+      headers: _authHeaders,
+    );
+    if (data is! Map<String, dynamic>) return null;
+    final rating = data['rating'];
+    final images = <String, String>{};
+    if (data['images'] is Map) {
+      for (final entry in (data['images'] as Map).entries) {
+        final value = entry.value;
+        if (value is String && value.isNotEmpty) {
+          images['${entry.key}'] = value;
+        }
+      }
+    }
+    final tags = <BangumiSubjectTag>[];
+    for (final raw in (data['tags'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final name = (raw['name'] ?? '').toString();
+      if (name.isEmpty) continue;
+      tags.add(
+        BangumiSubjectTag(
+          name: name,
+          count: (raw['count'] as num?)?.toInt() ?? 0,
+        ),
+      );
+    }
+    final infobox = <String, String>{};
+    for (final raw in (data['infobox'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final key = (raw['key'] ?? '').toString().trim();
+      if (key.isEmpty) continue;
+      final value = raw['value'];
+      final text = value is List
+          ? value
+                .whereType<Map>()
+                .map((item) => (item['v'] ?? '').toString())
+                .where((item) => item.isNotEmpty)
+                .join(' / ')
+          : (value ?? '').toString();
+      if (text.trim().isNotEmpty) infobox[key] = text.trim();
+    }
+    return BangumiSubjectDetail(
+      id: (data['id'] as num?)?.toInt() ?? id,
+      name: data['name'] as String? ?? '未知条目',
+      nameCn: data['name_cn'] as String? ?? '',
+      summary: data['summary'] as String? ?? '',
+      platform: data['platform'] as String? ?? '',
+      date: data['date'] as String? ?? '',
+      score: rating is Map ? (rating['score'] as num?)?.toDouble() : null,
+      rank: rating is Map ? (rating['rank'] as num?)?.toInt() : null,
+      ratingTotal: rating is Map ? (rating['total'] as num?)?.toInt() ?? 0 : 0,
+      eps:
+          (data['eps'] as num?)?.toInt() ??
+          (data['total_episodes'] as num?)?.toInt(),
+      images: images,
+      tags: tags.take(12).toList(),
+      infobox: infobox,
+    );
+  }
+
+  /// 条目章节（本篇 + SP/OP/ED）。
+  Future<List<BangumiEpisode>> getEpisodes(int subjectId) async {
+    try {
+      const limit = 100;
+      final result = <BangumiEpisode>[];
+      var offset = 0;
+      var total = 0;
+      for (var guard = 0; guard < 20; guard++) {
+        final data = await _http.getJson(
+          Uri.parse('$kBangumiApiBase/v0/episodes').replace(
+            queryParameters: {
+              'subject_id': '$subjectId',
+              'limit': '$limit',
+              'offset': '$offset',
+            },
+          ),
+          headers: _authHeaders,
+        );
+        if (data is! Map<String, dynamic>) break;
+        final list = (data['data'] as List?) ?? const [];
+        total = (data['total'] as num?)?.toInt() ?? total;
+        for (final raw in list) {
+          if (raw is! Map) continue;
+          result.add(
+            BangumiEpisode(
+              id: (raw['id'] as num?)?.toInt() ?? 0,
+              type: (raw['type'] as num?)?.toInt() ?? 0,
+              sort: (raw['sort'] as num?)?.toDouble() ?? 0,
+              name: raw['name'] as String? ?? '',
+              nameCn: raw['name_cn'] as String? ?? '',
+              airDate: raw['airdate'] as String? ?? '',
+              duration: raw['duration'] as String? ?? '',
+              desc: raw['desc'] as String? ?? '',
+            ),
+          );
+        }
+        offset += list.length;
+        if (list.length < limit || offset >= total) break;
+      }
+      return result;
+    } on ApiException {
+      // 书籍/音乐等类型不一定有章节接口，详情页仍应能打开。
+      return const [];
+    }
+  }
+
+  Future<List<BangumiCharacter>> getCharacters(int subjectId) async {
+    try {
+      final data = await _http.getJson(
+        Uri.parse('$kBangumiApiBase/v0/subjects/$subjectId/characters'),
+        headers: _authHeaders,
+      );
+      if (data is! List) return const [];
+      final result = <BangumiCharacter>[];
+      for (final raw in data) {
+        if (raw is! Map) continue;
+        final id = (raw['id'] as num?)?.toInt() ?? 0;
+        final name = (raw['name'] ?? '').toString();
+        if (id == 0 || name.isEmpty) continue;
+        result.add(
+          BangumiCharacter(
+            id: id,
+            name: name,
+            relation: (raw['relation'] ?? '').toString(),
+            image: _imageOf(raw['images']),
+            actors: [
+              for (final actor in (raw['actors'] as List?) ?? const [])
+                if (actor is Map && (actor['name'] ?? '').toString().isNotEmpty)
+                  (actor['name'] ?? '').toString(),
+            ],
+          ),
+        );
+      }
+      return result;
+    } on ApiException {
+      return const [];
+    }
+  }
+
+  Future<List<BangumiStaff>> getStaff(int subjectId) async {
+    try {
+      final data = await _http.getJson(
+        Uri.parse('$kBangumiApiBase/v0/subjects/$subjectId/persons'),
+        headers: _authHeaders,
+      );
+      if (data is! List) return const [];
+      final result = <BangumiStaff>[];
+      for (final raw in data) {
+        if (raw is! Map) continue;
+        final id = (raw['id'] as num?)?.toInt() ?? 0;
+        final name = (raw['name'] ?? '').toString();
+        if (id == 0 || name.isEmpty) continue;
+        result.add(
+          BangumiStaff(
+            id: id,
+            name: name,
+            relation: (raw['relation'] ?? '').toString(),
+            image: _imageOf(raw['images']),
+          ),
+        );
+      }
+      return result;
+    } on ApiException {
+      return const [];
+    }
+  }
+
+  static String _imageOf(Object? images) {
+    if (images is! Map) return '';
+    for (final key in ['large', 'common', 'medium', 'grid', 'small']) {
+      final value = images[key];
+      if (value is String && value.isNotEmpty) return value;
+    }
+    return '';
   }
 
   Future<BangumiMe?> getMe() async {

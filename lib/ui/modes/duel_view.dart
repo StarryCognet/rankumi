@@ -10,6 +10,7 @@ import '../../data/cover_cache.dart';
 import '../../data/models/anime_ref.dart';
 import '../../data/models/board.dart';
 import '../../state/board_controller.dart';
+import '../breakpoints.dart';
 import '../dialogs.dart';
 import '../glyphs.dart';
 import '../widgets/poster_card.dart';
@@ -190,55 +191,39 @@ class _DuelRunning extends StatelessWidget {
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
-              if (constraints.maxWidth >= 600) {
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _DuelCard(
-                          controller: controller,
-                          item: a,
-                          side: 'A',
-                          onPick: () => controller.chooseDuel(true),
-                        ),
+              // 手机上也要同屏并排：上下排会逼用户来回滚动记忆，
+              // 这是对决模式最核心的交互，不能妥协。
+              final compact = constraints.maxWidth < kCompactBreakpoint;
+              return Padding(
+                padding: EdgeInsets.fromLTRB(
+                  compact ? 8 : 16,
+                  4,
+                  compact ? 8 : 16,
+                  4,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _DuelCard(
+                        controller: controller,
+                        item: a,
+                        side: 'A',
+                        compact: compact,
+                        onPick: () => controller.chooseDuel(true),
                       ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: _DuelCard(
-                          controller: controller,
-                          item: b,
-                          side: 'B',
-                          onPick: () => controller.chooseDuel(false),
-                        ),
+                    ),
+                    SizedBox(width: compact ? 8 : 14),
+                    Expanded(
+                      child: _DuelCard(
+                        controller: controller,
+                        item: b,
+                        side: 'B',
+                        compact: compact,
+                        onPick: () => controller.chooseDuel(false),
                       ),
-                    ],
-                  ),
-                );
-              }
-              return ListView(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                children: [
-                  SizedBox(
-                    height: 420,
-                    child: _DuelCard(
-                      controller: controller,
-                      item: a,
-                      side: 'A',
-                      onPick: () => controller.chooseDuel(true),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    height: 420,
-                    child: _DuelCard(
-                      controller: controller,
-                      item: b,
-                      side: 'B',
-                      onPick: () => controller.chooseDuel(false),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               );
             },
           ),
@@ -289,12 +274,14 @@ class _DuelCard extends StatelessWidget {
     required this.item,
     required this.side,
     required this.onPick,
+    this.compact = false,
   });
 
   final BoardController controller;
   final BoardItem item;
   final String side;
   final VoidCallback onPick;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -306,7 +293,7 @@ class _DuelCard extends StatelessWidget {
         onTap: onPick,
         shape: AppShape.xl,
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: EdgeInsets.all(compact ? 8 : 14),
           child: Column(
             children: [
               Expanded(
@@ -346,15 +333,17 @@ class _DuelCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: compact ? 8 : 10),
               Text(
                 item.ref.displayTitle,
-                maxLines: 1,
+                maxLines: compact ? 2 : 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: AppTextStyle.subheadline.of(context, emphasized: true),
+                style:
+                    (compact ? AppTextStyle.caption1 : AppTextStyle.subheadline)
+                        .of(context, emphasized: true),
               ),
-              if (item.ref.subtitle.isNotEmpty) ...[
+              if (!compact && item.ref.subtitle.isNotEmpty) ...[
                 const SizedBox(height: 2),
                 Text(
                   item.ref.subtitle,
@@ -368,27 +357,27 @@ class _DuelCard extends StatelessWidget {
               ],
               const SizedBox(height: 6),
               Wrap(
-                spacing: 10,
+                spacing: compact ? 6 : 10,
                 alignment: WrapAlignment.center,
                 children: [
                   if (item.ref.bangumiScore != null)
                     Text(
                       'Bangumi ${item.ref.bangumiScore!.toStringAsFixed(1)}',
-                      style: AppTextStyle.caption1
+                      style: AppTextStyle.caption2
                           .of(context)
                           .copyWith(color: scheme.onSurfaceVariant),
                     ),
                   if (item.ref.bilibiliScore != null)
                     Text(
                       'B站 ${item.ref.bilibiliScore!.toStringAsFixed(1)}',
-                      style: AppTextStyle.caption1
+                      style: AppTextStyle.caption2
                           .of(context)
                           .copyWith(color: scheme.onSurfaceVariant),
                     ),
                   if (item.effectiveRate > 0)
                     Text(
                       '我的 ${item.effectiveRate} 分',
-                      style: AppTextStyle.caption1
+                      style: AppTextStyle.caption2
                           .of(context)
                           .copyWith(
                             color: scheme.primary,
@@ -397,12 +386,12 @@ class _DuelCard extends StatelessWidget {
                     ),
                 ],
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: compact ? 8 : 10),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
                   onPressed: onPick,
-                  child: const Text('这部更好'),
+                  child: Text(compact ? '选它' : '这部更好'),
                 ),
               ),
             ],

@@ -7,27 +7,51 @@ import '../../core/platform.dart';
 import '../../data/models/board.dart';
 import '../../data/models/tier.dart';
 import '../../state/board_controller.dart';
+import '../breakpoints.dart';
 import '../dialogs.dart';
 import '../glyphs.dart';
+import '../widgets/drag_auto_scroll.dart';
 import '../widgets/item_sheet.dart';
 import '../widgets/poster_card.dart';
 
 /// 分级板：档位可增删改色，卡片可跨档拖拽。
-class TierView extends StatelessWidget {
+class TierView extends StatefulWidget {
   const TierView({super.key, required this.controller});
 
   final BoardController controller;
 
   @override
+  State<TierView> createState() => _TierViewState();
+}
+
+class _TierViewState extends State<TierView> {
+  final _scrollController = ScrollController();
+  final _viewportKey = GlobalKey();
+  late final _autoScroll = DragAutoScroller(
+    controller: _scrollController,
+    viewportKey: _viewportKey,
+  );
+
+  @override
+  void dispose() {
+    _autoScroll.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final board = controller.board;
-    final compact = MediaQuery.sizeOf(context).width < 600;
+    final board = widget.controller.board;
+    final compact = isCompactWidth(MediaQuery.sizeOf(context).width);
     return ListView(
+      key: _viewportKey,
+      controller: _scrollController,
       scrollCacheExtent: const ScrollCacheExtent.pixels(600),
       padding: EdgeInsets.fromLTRB(14, 4, 14, context.bottomInset + 24),
       children: [
         _TierRow(
-          controller: controller,
+          controller: widget.controller,
+          autoScroll: _autoScroll,
           tier: null,
           label: '未分级',
           colorValue: 0xFF495057,
@@ -36,7 +60,8 @@ class TierView extends StatelessWidget {
         ),
         for (final tier in board.tiers)
           _TierRow(
-            controller: controller,
+            controller: widget.controller,
+            autoScroll: _autoScroll,
             tier: tier,
             label: tier.name,
             colorValue: tier.colorValue,
@@ -45,13 +70,21 @@ class TierView extends StatelessWidget {
           ),
         Padding(
           padding: const EdgeInsets.only(top: 6, left: 4),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: TonalButton(
-              glyph: AppGlyphs.add,
-              label: '添加档位',
-              onPressed: () => _addTier(context),
-            ),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              TonalButton(
+                glyph: AppGlyphs.add,
+                label: '添加档位',
+                onPressed: () => _addTier(context),
+              ),
+              TonalButton(
+                glyph: AppGlyphs.grid,
+                label: '档位预设',
+                onPressed: () => _applyPreset(context),
+              ),
+            ],
           ),
         ),
       ],
@@ -69,13 +102,66 @@ class TierView extends StatelessWidget {
     if (name == null || !context.mounted) return;
     final color = await pickTierColor(context, title: '档位颜色');
     if (color == null) return;
-    controller.addTier(name: name.isEmpty ? '新档位' : name, colorValue: color);
+    widget.controller.addTier(
+      name: name.isEmpty ? '新档位' : name,
+      colorValue: color,
+    );
+  }
+
+  Future<void> _applyPreset(BuildContext context) async {
+    final preset = await showFloatingDialog<List<Tier>>(
+      context: context,
+      child: const _TierPresetDialog(),
+    );
+    if (preset == null) return;
+    widget.controller.applyTierPreset(preset);
+  }
+}
+
+class _TierPresetDialog extends StatelessWidget {
+  const _TierPresetDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    return AlertDialog(
+      title: '档位预设',
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+      ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '会按原档位顺序替换名称和颜色，已有的分档尽量保留。',
+            style: AppTextStyle.caption1
+                .of(context)
+                .copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(Tier.defaults()),
+            child: const Text('S / A / B / C / D'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: () => Navigator.of(context).pop(Tier.memePreset()),
+            child: const Text('夯 / 顶级 / 人上人 / 一般 / 拉'),
+          ),
+        ],
+      ),
+    );
   }
 }
 
 class _TierRow extends StatelessWidget {
   const _TierRow({
     required this.controller,
+    required this.autoScroll,
     required this.tier,
     required this.label,
     required this.colorValue,
@@ -84,6 +170,7 @@ class _TierRow extends StatelessWidget {
   });
 
   final BoardController controller;
+  final DragAutoScroller autoScroll;
   final Tier? tier;
   final String label;
   final int colorValue;
@@ -95,9 +182,14 @@ class _TierRow extends StatelessWidget {
     final board = controller.board;
     final items = board.itemsInTier(tier?.id);
     final scheme = context.colorScheme;
+    final tierColor = Color(colorValue);
+    // 档位色可能是浅黄/浅绿，固定白字会看不清；按亮度自动切黑/白。
+    final onTierColor = tierColor.computeLuminance() > 0.55
+        ? const Color(0xFF1B1C1F)
+        : const Color(0xFFFFFFFF);
     final labelContent = Container(
       width: labelWidth,
-      color: Color(colorValue),
+      color: tierColor,
       padding: const EdgeInsets.fromLTRB(4, 14, 4, 10),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.start,
@@ -105,19 +197,19 @@ class _TierRow extends StatelessWidget {
           Text(
             label,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w900,
-              color: Color(0xFFFFFFFF),
+              color: onTierColor,
             ),
           ),
           if (tier != null)
             PopupAnchor(
               targetBuilder: (open) => IconButton(
-                icon: const GlyphIcon(
+                icon: GlyphIcon(
                   Glyphs.more,
                   size: 16,
-                  color: Color(0xBBFFFFFF),
+                  color: onTierColor.withValues(alpha: 0.72),
                 ),
                 onPressed: open,
               ),
@@ -179,7 +271,9 @@ class _TierRow extends StatelessWidget {
                     builder: (context, candidate, rejected) {
                       return AnimatedContainer(
                         duration: const Duration(milliseconds: 120),
-                        constraints: const BoxConstraints(minHeight: 132),
+                        constraints: BoxConstraints(
+                          minHeight: items.isEmpty ? 96 : 118,
+                        ),
                         padding: const EdgeInsets.all(10),
                         color: candidate.isNotEmpty
                             ? scheme.primary.withValues(alpha: 0.08)
@@ -201,6 +295,7 @@ class _TierRow extends StatelessWidget {
                                     _TierCard(
                                       key: ValueKey(items[i].ref.key),
                                       controller: controller,
+                                      autoScroll: autoScroll,
                                       item: items[i],
                                       tierId: tier?.id,
                                       index: i,
@@ -245,6 +340,7 @@ class _TierCard extends StatelessWidget {
   const _TierCard({
     super.key,
     required this.controller,
+    required this.autoScroll,
     required this.item,
     required this.tierId,
     required this.index,
@@ -252,6 +348,7 @@ class _TierCard extends StatelessWidget {
   });
 
   final BoardController controller;
+  final DragAutoScroller autoScroll;
   final BoardItem item;
   final String? tierId;
   final int index;
@@ -313,6 +410,10 @@ class _TierCard extends StatelessWidget {
       return Draggable<String>(
         data: item.ref.key,
         feedback: feedback,
+        onDragStarted: autoScroll.start,
+        onDragUpdate: (details) => autoScroll.update(details.globalPosition),
+        onDragEnd: (_) => autoScroll.stop(),
+        onDraggableCanceled: (_, _) => autoScroll.stop(),
         childWhenDragging: Opacity(opacity: 0.25, child: card),
         child: card,
       );
@@ -321,6 +422,10 @@ class _TierCard extends StatelessWidget {
       data: item.ref.key,
       delay: const Duration(milliseconds: 160),
       feedback: feedback,
+      onDragStarted: autoScroll.start,
+      onDragUpdate: (details) => autoScroll.update(details.globalPosition),
+      onDragEnd: (_) => autoScroll.stop(),
+      onDraggableCanceled: (_, _) => autoScroll.stop(),
       childWhenDragging: Opacity(opacity: 0.25, child: card),
       child: card,
     );

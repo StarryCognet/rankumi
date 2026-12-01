@@ -9,6 +9,7 @@ import 'package:html/parser.dart' as html_parser;
 import '../../core/errors.dart';
 import '../../core/system_proxy.dart';
 import '../models/anime_ref.dart';
+import '../models/bangumi_client.dart';
 
 /// 登录需要图形验证码时抛出，携带 GIF/PNG 图片字节。
 class BangumiCaptchaRequired implements Exception {
@@ -65,9 +66,28 @@ class BangumiWebSession {
   HttpClient _client;
   final Map<String, String> _cookies = {};
   final Map<String, _CollectionCache> _collectionCache = {};
+  final Map<String, (DateTime, BangumiProfile)> _profileCache = {};
+  final Map<String, (DateTime, BangumiWebCollectionPage)> _webPageCache = {};
+  final Map<String, (DateTime, BangumiTimelinePage)> _timelineCache = {};
   static const Duration _cacheTtl = Duration(minutes: 10);
   String? _username;
   String? _pendingFormhash;
+
+  static const List<String> subjectTypes = [
+    'anime',
+    'book',
+    'game',
+    'music',
+    'real',
+  ];
+
+  static const Map<String, String> subjectTypeLabels = {
+    'anime': '动画',
+    'book': '书籍',
+    'game': '游戏',
+    'music': '音乐',
+    'real': '三次元',
+  };
 
   String? get username => _username;
 
@@ -80,14 +100,28 @@ class BangumiWebSession {
     _cookies
       ..clear()
       ..addAll(cookies);
-    _collectionCache.clear();
+    _clearCaches();
     _username = username;
   }
 
   void clear() {
     _cookies.clear();
-    _collectionCache.clear();
+    _clearCaches();
     _username = null;
+  }
+
+  void _clearCaches() {
+    _collectionCache.clear();
+    _profileCache.clear();
+    _webPageCache.clear();
+    _timelineCache.clear();
+  }
+
+  /// 代理变化后重建底层 HttpClient。
+  void refreshClient() {
+    _client.close(force: true);
+    _client = SystemProxy.createHttpClient();
+    _clearCaches();
   }
 
   // ------------------------------------------------------------------ 登录
@@ -107,7 +141,7 @@ class BangumiWebSession {
     // 首次登录或没有未完成的表单：重新建立会话与 formhash。
     if (_pendingFormhash == null || captcha == null) {
       _cookies.clear();
-      _collectionCache.clear();
+      _clearCaches();
       _username = null;
       _pendingFormhash = null;
       final stamp = DateTime.now().millisecondsSinceEpoch;
@@ -356,6 +390,363 @@ class BangumiWebSession {
       );
     }
     return items;
+  }
+
+  // ------------------------------------------------------------ 客户端读取
+
+  /// 当前账号的用户主页（头像、签名、各类型收藏统计）。
+  Future<BangumiProfile> fetchProfile({bool force = false}) async {
+    final user = _username;
+    if (user == null || user.isEmpty) {
+      throw AuthException('先登录 Bangumi，或填写用户名。');
+    }
+    final cached = _profileCache[user];
+    if (!force &&
+        cached != null &&
+        DateTime.now().difference(cached.$1) < _cacheTtl) {
+      return cached.$2;
+    }
+    final response = await _getWithRetry(Uri.parse('$_base/user/$user'));
+    final profile = parseProfilePage(response.body, fallbackUsername: user);
+    _profileCache[user] = (DateTime.now(), profile);
+    return profile;
+  }
+
+  /// 某一类型 × 某一状态的收藏分页。
+  Future<BangumiWebCollectionPage> fetchCollectionPage({
+    required String subjectType,
+    required String status,
+    int page = 1,
+    bool force = false,
+  }) async {
+    final user = _username;
+    if (user == null || user.isEmpty) {
+      throw AuthException('先登录 Bangumi，或填写用户名。');
+    }
+    final key = '$user|$subjectType|$status|$page';
+    final cached = _webPageCache[key];
+    if (!force &&
+        cached != null &&
+        DateTime.now().difference(cached.$1) < _cacheTtl) {
+      return cached.$2;
+    }
+    final uri = Uri.parse('$_base/$subjectType/list/$user/$status')
+        .replace(queryParameters: {'page': '$page'});
+    final response = await _getWithRetry(uri);
+    _ensurePageAccessible(response.body);
+    final result = BangumiWebCollectionPage(
+      items: parseCollectionPage(response.body),
+      page: page,
+      pageTotal: parsePageTotal(response.body),
+    );
+    _webPageCache[key] = (DateTime.now(), result);
+    return result;
+  }
+
+  /// 自己的时间胶囊；没有用户名时退化为全站时间线。
+  Future<BangumiTimelinePage> fetchTimeline({
+    int page = 1,
+    bool force = false,
+  }) async {
+    final user = _username;
+    final key = '${user ?? 'all'}|$page';
+    final cached = _timelineCache[key];
+    if (!force &&
+        cached != null &&
+        DateTime.now().difference(cached.$1) < _cacheTtl) {
+      return cached.$2;
+    }
+    final uri = user == null || user.isEmpty
+        ? Uri.parse('$_base/timeline')
+              .replace(queryParameters: {'type': 'all', 'page': '$page'})
+        : Uri.parse('$_base/user/$user/timeline')
+              .replace(queryParameters: {'page': '$page'});
+    final response = await _getWithRetry(uri);
+    final items = parseTimelinePage(
+      response.body,
+      page: page,
+      isSelf: user != null && user.isNotEmpty,
+    );
+    final result = BangumiTimelinePage(
+      items: items,
+      page: page,
+      // 时间线每页 20 条；最后一页不足 20 条即视为结束。
+      hasMore: items.length >= 20,
+    );
+    _timelineCache[key] = (DateTime.now(), result);
+    return result;
+  }
+
+  /// 解析用户主页（公开页面即可，登录后能读到统计）。
+  BangumiProfile parseProfilePage(String html, {String fallbackUsername = ''}) {
+    final document = _parse(doc: html);
+    final nickname = _cleanText(document.querySelector('.inner .name a')?.text);
+    final rawHandle = _cleanText(
+      document.querySelector('.inner .name small.grey')?.text,
+    );
+    final username = rawHandle.startsWith('@')
+        ? rawHandle.substring(1)
+        : (rawHandle.isNotEmpty ? rawHandle : fallbackUsername);
+    final avatar = _styleUrl(
+      document.querySelector('.headerAvatar .avatarNeue')?.attributes['style'],
+    );
+    final bio = _cleanText(document.querySelector('.bio')?.text)
+        .replaceAll(RegExp(r'\[bg\].*?\[/bg\]', dotAll: true), '')
+        .trim();
+    final joined = _cleanText(
+      document.querySelector('.network_service .tip')?.text,
+    );
+
+    final countsByType = <String, Map<String, int>>{};
+    for (final type in subjectTypes) {
+      final section = document.querySelector('#$type .horizontalOptions');
+      if (section == null) continue;
+      final counts = <String, int>{};
+      for (final anchor in section.querySelectorAll('li a')) {
+        final label = _cleanText(anchor.querySelector('.type')?.text);
+        final count = int.tryParse(
+          _cleanText(anchor.querySelector('.num')?.text),
+        );
+        final status = _statusKey(label);
+        if (status != null && count != null) counts[status] = count;
+      }
+      if (counts.isNotEmpty) countsByType[type] = counts;
+    }
+
+    var all = const BangumiStats();
+    final byType = <String, BangumiStats>{};
+    for (final block in document.querySelectorAll(
+      '#userStatsContainers .userStatsBlock',
+    )) {
+      final id = block.id.replaceFirst('userStats_', '');
+      final stats = _parseStats(block);
+      if (id == 'all') {
+        all = stats;
+      } else {
+        final type = _typeKeyFromStatsId(id);
+        if (type != null) byType[type] = stats;
+      }
+    }
+    if (all.isEmpty) {
+      final grid = document.querySelector('.gridStats');
+      if (grid != null) all = _parseStats(grid);
+    }
+
+    return BangumiProfile(
+      username: username,
+      nickname: nickname.isEmpty
+          ? (username.isEmpty ? fallbackUsername : username)
+          : nickname,
+      avatar: avatar,
+      bio: bio,
+      joinedAt: joined,
+      all: all,
+      byType: byType,
+      countsByType: countsByType,
+    );
+  }
+
+  /// 解析时间线页面；`isSelf` 只影响是否尝试读取头像/用户名。
+  List<BangumiTimelineItem> parseTimelinePage(
+    String html, {
+    int page = 1,
+    bool isSelf = false,
+  }) {
+    final document = _parse(doc: html);
+    final timeline = document.querySelector('#timeline');
+    if (timeline == null) return const [];
+    final result = <BangumiTimelineItem>[];
+    var date = '';
+    for (final node in timeline.children) {
+      if (node.localName == 'h4') {
+        date = _cleanText(node.text);
+        continue;
+      }
+      if (node.localName != 'ul') continue;
+      for (final li in node.children) {
+        if (li.localName != 'li' || !li.classes.contains('tml_item')) {
+          continue;
+        }
+        final item = _parseTimelineItem(li, date: date, isSelf: isSelf);
+        if (item != null) result.add(item);
+      }
+    }
+    return result;
+  }
+
+  /// 收藏页底部分页的「1 / 20」。
+  int parsePageTotal(String html) {
+    final document = _parse(doc: html);
+    final edge = _cleanText(document.querySelector('#multipage .p_edge')?.text);
+    final match = RegExp(r'/\s*(\d+)').firstMatch(edge);
+    if (match != null) return int.tryParse(match.group(1)!) ?? 1;
+    var max = 1;
+    for (final node in document.querySelectorAll(
+      '#multipage .p, #multipage .p_cur',
+    )) {
+      final value = int.tryParse(_cleanText(node.text));
+      if (value != null && value > max) max = value;
+    }
+    return max;
+  }
+
+  BangumiTimelineItem? _parseTimelineItem(
+    Element li, {
+    required String date,
+    required bool isSelf,
+  }) {
+    final info =
+        li.querySelector('.info_full') ?? li.querySelector('.info') ?? li;
+    var subjectId = _subjectIdFrom(info);
+    var subjectTitle = _subjectTitleFrom(info);
+    if (subjectId == null) {
+      final card = li.querySelector('.card');
+      if (card != null) {
+        subjectId = _subjectIdFrom(card);
+        subjectTitle = subjectTitle.isEmpty
+            ? _subjectTitleFrom(card)
+            : subjectTitle;
+      }
+    }
+    final imageNode =
+        li.querySelector('.imgs img') ?? li.querySelector('.card img');
+    final avatar = _styleUrl(
+      li.querySelector('.avatarNeue')?.attributes['style'],
+    );
+    final userName = isSelf
+        ? ''
+        : _cleanText(li.querySelector('.info a[href*="/user/"]')?.text);
+    final time = _cleanText(li.querySelector('.titleTip')?.text);
+    final source = _cleanText(li.querySelector('.date')?.text)
+        .replaceFirst(time, '')
+        .replaceAll('·', '')
+        .trim();
+    final action = _timelineAction(info, userName);
+    if (action.isEmpty) return null;
+    return BangumiTimelineItem(
+      id: li.id.replaceFirst('tml_', ''),
+      action: action,
+      date: date,
+      time: time,
+      source: source,
+      userName: userName,
+      userAvatar: avatar,
+      subjectId: subjectId,
+      subjectTitle: subjectTitle,
+      imageUrl: _normalizeUrl(imageNode?.attributes['src']),
+    );
+  }
+
+  /// 时间线动作只取卡片以外的文字，避免把封面卡里的简介/评分也塞进来。
+  String _timelineAction(Element info, String userName) {
+    final buffer = StringBuffer();
+    void visit(Node node) {
+      if (node is Element) {
+        if (node.classes.contains('card') ||
+            node.classes.contains('imgs') ||
+            node.classes.contains('collectInfo') ||
+            node.classes.contains('post_actions') ||
+            node.classes.contains('date')) {
+          return;
+        }
+      }
+      if (node is Text) {
+        buffer.write(node.text);
+        return;
+      }
+      for (final child in node.nodes) {
+        visit(child);
+      }
+    }
+
+    visit(info);
+    var action = _cleanText(buffer.toString());
+    if (userName.isNotEmpty && action.startsWith(userName)) {
+      action = action.substring(userName.length).trim();
+    }
+    return action;
+  }
+
+  int? _subjectIdFrom(Element scope) {
+    for (final anchor in scope.querySelectorAll('a[href*="/subject/"]')) {
+      final href = anchor.attributes['href'] ?? '';
+      if (href.contains('/subject/ep/') &&
+          scope.querySelector('.card') != null) {
+        continue;
+      }
+      final match = RegExp(r'/subject/(\d+)').firstMatch(href);
+      if (match != null) return int.tryParse(match.group(1)!);
+    }
+    return null;
+  }
+
+  String _subjectTitleFrom(Element scope) {
+    for (final anchor in scope.querySelectorAll('a[href*="/subject/"]')) {
+      final href = anchor.attributes['href'] ?? '';
+      if (href.contains('/subject/ep/') &&
+          scope.querySelector('.card') != null) {
+        continue;
+      }
+      final cn = _cleanText(anchor.attributes['data-subject-name-cn']);
+      if (cn.isNotEmpty) return cn;
+      final text = _cleanText(anchor.text);
+      if (text.isNotEmpty) return text;
+    }
+    return '';
+  }
+
+  BangumiStats _parseStats(Element scope) {
+    final grid = scope.classes.contains('gridStats')
+        ? scope
+        : scope.querySelector('.gridStats');
+    if (grid == null) return const BangumiStats();
+    final nums = grid
+        .querySelectorAll('.item .num')
+        .map((node) => _cleanText(node.text))
+        .toList();
+    if (nums.isEmpty) return const BangumiStats();
+    return BangumiStats(
+      collected: int.tryParse(nums[0]) ?? 0,
+      completed: nums.length > 1 ? int.tryParse(nums[1]) ?? 0 : 0,
+      completionRate: nums.length > 2 ? nums[2] : '',
+      averageScore: nums.length > 3 ? double.tryParse(nums[3]) : null,
+      standardDeviation: nums.length > 4 ? nums[4] : null,
+      rated: nums.length > 5 ? int.tryParse(nums[5]) ?? 0 : 0,
+    );
+  }
+
+  static String? _typeKeyFromStatsId(String id) => switch (id) {
+    '1' => 'book',
+    '2' => 'anime',
+    '3' => 'music',
+    '4' => 'game',
+    '6' => 'real',
+    _ => null,
+  };
+
+  static String? _statusKey(String label) {
+    if (label.isEmpty) return null;
+    if (label.contains('想')) return BangumiWebStatus.wish;
+    if (label.contains('在')) return BangumiWebStatus.doing;
+    if (label.contains('过')) return BangumiWebStatus.collect;
+    if (label.contains('搁置')) return BangumiWebStatus.onHold;
+    if (label.contains('抛弃')) return BangumiWebStatus.dropped;
+    return null;
+  }
+
+  static String _cleanText(String? value) =>
+      (value ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+
+  static String _styleUrl(String? style) {
+    if (style == null || style.isEmpty) return '';
+    final match = RegExp(r'''url\((['"]?)([^'")]+)\1\)''').firstMatch(style);
+    return _normalizeUrl(match?.group(2)) ?? '';
+  }
+
+  void _ensurePageAccessible(String html) {
+    if (html.contains('id="loginForm"') || html.contains('columnsLogin')) {
+      throw AuthException('登录已失效，请重新输入邮箱密码。');
+    }
   }
 
   // ------------------------------------------------------------------ HTTP
