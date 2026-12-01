@@ -88,100 +88,116 @@ class _ExploreTabState extends State<ExploreTab> {
         context.bottomInset + 24,
       ),
       children: [
-        Surface(
-          color: SurfaceLevel.card.colorOf(scheme),
-          shape: AppShape.xl,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1080),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  '发现下一部',
-                  style: AppTextStyle.title2.of(context, emphasized: true),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '从 Bangumi 和 B 站挑番，选中后直接生成一张新的谱。',
-                  style: AppTextStyle.callout
-                      .of(context)
-                      .copyWith(color: scheme.onSurfaceVariant),
+                Surface(
+                  color: SurfaceLevel.card.colorOf(scheme),
+                  shape: AppShape.xl,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '发现下一部',
+                          style: AppTextStyle.title2.of(
+                            context,
+                            emphasized: true,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '从 Bangumi 和 B 站挑番，选中后直接生成一张新的谱。',
+                          style: AppTextStyle.callout
+                              .of(context)
+                              .copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                        const SizedBox(height: 14),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: [
+                            FilledButton.icon(
+                              onPressed: () => _openLibrary(0),
+                              icon: const GlyphIcon(
+                                AppGlyphs.importArrow,
+                                size: 17,
+                              ),
+                              label: const Text('导入 Bangumi 收藏'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () => _openLibrary(1),
+                              icon: const GlyphIcon(AppGlyphs.play, size: 17),
+                              label: const Text('浏览 B 站番剧'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 14),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: () => _openLibrary(0),
-                      icon: const GlyphIcon(AppGlyphs.importArrow, size: 17),
-                      label: const Text('导入 Bangumi 收藏'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => _openLibrary(1),
-                      icon: const GlyphIcon(AppGlyphs.play, size: 17),
-                      label: const Text('浏览 B 站番剧'),
-                    ),
-                  ],
+                _SectionCard(
+                  title: 'Bangumi 收藏',
+                  subtitle: app.isLoggedIn
+                      ? '已登录：${app.displayUser}，可导入私密收藏'
+                      : '未登录也能按用户名读公开收藏；登录后可读私密收藏',
+                  action: FilledButton(
+                    onPressed: () => _openLibrary(0),
+                    child: const Text('导入收藏'),
+                  ),
+                  child: Row(
+                    children: [
+                      GlyphIcon(
+                        app.isLoggedIn ? Glyphs.check : AppGlyphs.person,
+                        size: 16,
+                        color: app.isLoggedIn
+                            ? scheme.primary
+                            : scheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          app.isLoggedIn ? '账号已连接' : '还没有登录 Bangumi',
+                          style: AppTextStyle.footnote
+                              .of(context)
+                              .copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ),
+                      if (!app.isLoggedIn)
+                        TextButton(
+                          onPressed: widget.onOpenSettings,
+                          child: const Text('去登录'),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                _SectionCard(
+                  title: 'B 站热门',
+                  subtitle: '按追番人数排序的当前热门番剧',
+                  action: TextButton(
+                    onPressed: () => _openLibrary(1),
+                    child: const Text('查看全部'),
+                  ),
+                  child: SizedBox(height: 186, child: _buildPreview(context)),
+                ),
+                const SizedBox(height: 14),
+                _SectionCard(
+                  title: '搜索添加',
+                  subtitle: '直接搜 Bangumi 条目，不需要先加载整个收藏',
+                  action: TonalButton(
+                    glyph: Glyphs.search,
+                    label: '搜索',
+                    onPressed: () => _openLibrary(2),
+                  ),
                 ),
               ],
             ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        _SectionCard(
-          title: 'Bangumi 收藏',
-          subtitle: app.isLoggedIn
-              ? '已登录：${app.displayUser}，可导入私密收藏'
-              : '未登录也能按用户名读公开收藏；登录后可读私密收藏',
-          action: FilledButton(
-            onPressed: () => _openLibrary(0),
-            child: const Text('导入收藏'),
-          ),
-          child: Row(
-            children: [
-              GlyphIcon(
-                app.isLoggedIn ? Glyphs.check : AppGlyphs.person,
-                size: 16,
-                color: app.isLoggedIn
-                    ? scheme.primary
-                    : scheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  app.isLoggedIn ? '账号已连接' : '还没有登录 Bangumi',
-                  style: AppTextStyle.footnote
-                      .of(context)
-                      .copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ),
-              if (!app.isLoggedIn)
-                TextButton(
-                  onPressed: widget.onOpenSettings,
-                  child: const Text('去登录'),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        _SectionCard(
-          title: 'B 站热门',
-          subtitle: '按追番人数排序的当前热门番剧',
-          action: TextButton(
-            onPressed: () => _openLibrary(1),
-            child: const Text('查看全部'),
-          ),
-          child: SizedBox(height: 186, child: _buildPreview(context)),
-        ),
-        const SizedBox(height: 14),
-        _SectionCard(
-          title: '搜索添加',
-          subtitle: '直接搜 Bangumi 条目，不需要先加载整个收藏',
-          action: TonalButton(
-            glyph: Glyphs.search,
-            label: '搜索',
-            onPressed: () => _openLibrary(2),
           ),
         ),
       ],

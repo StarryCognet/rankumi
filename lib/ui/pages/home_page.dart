@@ -44,84 +44,179 @@ class HomeTab extends StatelessWidget {
         context.bottomInset + 24,
       ),
       children: [
-        _HeroCard(app: app, onOpenSettings: onOpenSettings),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              child: _StatTile(
-                glyph: AppGlyphs.list,
-                value: '${app.boards.length}',
-                label: '张谱',
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _StatTile(
-                glyph: AppGlyphs.star,
-                value: '$totalItems',
-                label: '部番剧',
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _StatTile(
-                glyph: AppGlyphs.star,
-                value: average == null ? '—' : average.toStringAsFixed(1),
-                label: '平均分',
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        Row(
-          children: [
-            Text(
-              '我的谱',
-              style: AppTextStyle.title3.of(context, emphasized: true),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              '${app.boards.length}',
-              style: AppTextStyle.caption1
-                  .of(context)
-                  .copyWith(color: scheme.onSurfaceVariant),
-            ),
-            const Spacer(),
-            TonalButton(
-              glyph: AppGlyphs.add,
-              label: '新建',
-              onPressed: () => HomeActions.create(context),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (app.boards.isEmpty)
-          NullStatus(
-            label: '还没有谱',
-            description: '新建一张，把看过的番拖进去。',
-            illustration: Illustration.search,
-            action: FilledButton(
-              onPressed: () => HomeActions.create(context),
-              child: const Text('新建谱'),
-            ),
-          )
-        else
-          generateSection(
-            items: [
-              for (final board in app.boards)
-                _BoardRow(
-                  board: board,
-                  onOpen: () => BaseNavigator.push<void>(
-                    context,
-                    EditorPage(board: board),
-                  ),
-                  onDuplicate: () => app.duplicateBoard(board),
-                  onDelete: () => _deleteBoard(context, board),
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1080),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _HeroCard(app: app, onOpenSettings: onOpenSettings),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _StatTile(
+                        glyph: AppGlyphs.list,
+                        value: '${app.boards.length}',
+                        label: '张谱',
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _StatTile(
+                        glyph: AppGlyphs.star,
+                        value: '$totalItems',
+                        label: '部番剧',
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _StatTile(
+                        glyph: AppGlyphs.star,
+                        value: average == null
+                            ? '—'
+                            : average.toStringAsFixed(1),
+                        label: '平均分',
+                      ),
+                    ),
+                  ],
                 ),
-            ],
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Text(
+                      '数据源',
+                      style: AppTextStyle.title3.of(context, emphasized: true),
+                    ),
+                    const Spacer(),
+                    Text(
+                      '登录后可直接导入自己的收藏',
+                      style: AppTextStyle.caption2
+                          .of(context)
+                          .copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final bangumi = _SourceModuleCard(
+                      glyph: AppGlyphs.star,
+                      color: const Color(0xFFF09199),
+                      title: 'Bangumi',
+                      status: app.isLoggedIn
+                          ? '已登录 · ${app.displayUser}'
+                          : '收藏 / 搜索',
+                      description: '按用户名读取公开收藏，登录后导入自己的私密收藏。',
+                      onTap: () => _openSource(
+                        context,
+                        const LibraryPage(title: 'Bangumi 收藏', initialTab: 0),
+                      ),
+                    );
+                    final bilibili = _SourceModuleCard(
+                      glyph: AppGlyphs.qr,
+                      color: const Color(0xFFFB7299),
+                      title: '哔哩哔哩',
+                      status: app.isBiliLoggedIn
+                          ? '已登录 · ${app.biliSession.username ?? 'B 站用户'}'
+                          : '扫码登录 / 追番',
+                      description: '官方索引按类型、年份、风格筛选；扫码后读取我的追番。',
+                      onTap: () => _openSource(
+                        context,
+                        const LibraryPage(
+                          title: '哔哩哔哩',
+                          initialTab: 1,
+                          openBiliFollows: true,
+                        ),
+                      ),
+                    );
+                    if (constraints.maxWidth < 580) {
+                      return Column(
+                        children: [
+                          bangumi,
+                          const SizedBox(height: 10),
+                          bilibili,
+                        ],
+                      );
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: bangumi),
+                        const SizedBox(width: 10),
+                        Expanded(child: bilibili),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Text(
+                      '我的谱',
+                      style: AppTextStyle.title3.of(context, emphasized: true),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${app.boards.length}',
+                      style: AppTextStyle.caption1
+                          .of(context)
+                          .copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                    const Spacer(),
+                    TonalButton(
+                      glyph: AppGlyphs.add,
+                      label: '新建',
+                      onPressed: () => HomeActions.create(context),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (app.boards.isEmpty)
+                  NullStatus(
+                    label: '还没有谱',
+                    description: '新建一张，把看过的番拖进去。',
+                    illustration: Illustration.search,
+                    action: FilledButton(
+                      onPressed: () => HomeActions.create(context),
+                      child: const Text('新建谱'),
+                    ),
+                  )
+                else
+                  generateSection(
+                    items: [
+                      for (final board in app.boards)
+                        _BoardRow(
+                          board: board,
+                          onOpen: () => BaseNavigator.push<void>(
+                            context,
+                            EditorPage(board: board),
+                          ),
+                          onDuplicate: () => app.duplicateBoard(board),
+                          onDelete: () => _deleteBoard(context, board),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
           ),
+        ),
       ],
+    );
+  }
+
+  Future<void> _openSource(BuildContext context, LibraryPage page) async {
+    final refs = await BaseNavigator.push<List<AnimeRef>>(context, page);
+    if (refs == null || refs.isEmpty || !context.mounted) return;
+    final app = context.read<AppState>();
+    final board = await app.createBoard(
+      mode: BoardMode.tier,
+      title: '${page.title} · 番谱',
+    );
+    if (!context.mounted) return;
+    await BaseNavigator.push<void>(
+      context,
+      EditorPage(board: board, initialRefs: refs),
     );
   }
 
@@ -296,6 +391,115 @@ class _StatTile extends StatelessWidget {
   }
 }
 
+class _SourceModuleCard extends StatelessWidget {
+  const _SourceModuleCard({
+    required this.glyph,
+    required this.color,
+    required this.title,
+    required this.status,
+    required this.description,
+    required this.onTap,
+  });
+
+  final Glyph glyph;
+  final Color color;
+  final String title;
+  final String status;
+  final String description;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    return PressRegion(
+      onTap: onTap,
+      shape: AppShape.lg,
+      child: Surface(
+        color: SurfaceLevel.card.colorOf(scheme),
+        shape: AppShape.lg,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: GlyphIcon(glyph, size: 21, color: color),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          title,
+                          style: AppTextStyle.headline.of(
+                            context,
+                            emphasized: true,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: color.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              status,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyle.caption2
+                                  .of(context)
+                                  .copyWith(
+                                    color: color,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyle.caption1
+                          .of(context)
+                          .copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 4),
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: GlyphIcon(
+                  Glyphs.chevronForward,
+                  size: 16,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _BoardRow extends StatelessWidget {
   const _BoardRow({
     required this.board,
@@ -400,6 +604,17 @@ class _CreateBoardDialogState extends State<_CreateBoardDialog> {
     return AlertDialog(
       title: '新建一张谱',
       hasFields: true,
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        TextButton(
+          onPressed: () =>
+              Navigator.of(context).pop((_mode, _title.text.trim())),
+          child: const Text('创建'),
+        ),
+      ],
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -423,17 +638,6 @@ class _CreateBoardDialogState extends State<_CreateBoardDialog> {
           ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        TextButton(
-          onPressed: () =>
-              Navigator.of(context).pop((_mode, _title.text.trim())),
-          child: const Text('创建'),
-        ),
-      ],
     );
   }
 }

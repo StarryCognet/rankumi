@@ -1,9 +1,9 @@
 # Rankumi · 番谱 — 交接说明
 
-> 更新时间：2026-11-30（第三轮）
+> 更新时间：2026-12-01（第四轮，待验收）
 > 路径：`E:\DSHub\Rankumi`
-> 仓库：`https://github.com/StarryCognet/rankumi`（私有，`main` 分支）
-> 当前状态：**本地版功能闭环，产品化界面 + 应用内更新完成**。UI 全量 prism_ui，底部悬浮 Dock（我的谱/探索/设置）+ 探索页 + 6 套配色 × 4 种风格主题；登录默认邮箱密码 + 图形验证码（只存 cookie）；真实账号 555 部收藏导入验证成功；设置/启动可检查 GitHub Release（Atom 优先，API 限流也能用），Android 可下载校验并安装 APK。`flutter analyze` 无 error/warning；`flutter test` 21/21；Windows/Android release 构建成功；v0.3.3 已发布。
+> 仓库：`https://github.com/StarryCognet/rankumi`（公开，`main` 分支）
+> 当前状态：**v0.3.4 已发布**。新增 B 站扫码登录/我的追番、B 站索引全字段筛选与无限滚动、Bangumi 搜索筛选、首页数据源模块；同时完成大谱性能优化与设置页排版重构。UI 全量 prism_ui，底部悬浮 Dock（我的谱/探索/设置）+ 探索页 + 6 套配色 × 4 种风格主题；登录默认邮箱密码 + 图形验证码（只存 cookie）；真实账号 555 部收藏导入验证成功；设置/启动可检查 GitHub Release（Atom 优先，API 限流也能用），Android 可下载校验并安装 APK。`flutter analyze` 无 error/warning；`flutter test` 23/23；Windows/Android release 构建成功；v0.3.4 已发布。
 
 ## 1. 产品与命名
 
@@ -136,13 +136,27 @@ test/
 5. **验证码**：`BangumiCaptchaRequired` 携带 GIF 字节，设置页循环弹验证码，直到成功或取消；密码错误与验证码错误分开展示。
 6. **prism_ui 兼容**：vendor 0.1.3 到 `third_party/prism_ui`，补 `rendering.dart` import；`dependency_overrides` 指向本地，避免 pub 覆盖。
 7. 四个模式视图、选番页、设置页、导出页全部 prism 化；导出仍复用原版式/渲染/文件服务。
-8. 测试增至 **18 个**（新增收藏 HTML 解析 2 个）。
+8. 测试增至 **23 个**（新增收藏 HTML 解析、搜索筛选映射、B 站索引默认筛选等）。
 9. **首页空白修复**：旧 `_BoardCard` 的 `Spacer()` 在无界高度里导致 `RenderFlex` 失败；新列表结构不再有该问题。
-10. GitHub：`StarryCognet/rankumi`（私有）。本机 git 推送 schannel 握手失败，已设仓库级 `http.sslBackend=openssl`。
+10. GitHub：`StarryCognet/rankumi`（公开）。本机 git 推送 schannel 握手失败，已设仓库级 `http.sslBackend=openssl`。
 11. **产品化导航**：`AppShell` 宽屏（≥920px）用 `NavigationSidebar` 左侧栏，窄屏用 `NavigationDock` 底部悬浮 Tab（我的谱/探索/设置）；桌面最小窗口 600×640，可缩到窄屏布局；首页拆成 `HomeTab`，设置拆成 `SettingsTab`，新增 `ExploreTab`（收藏导入、B 站热门横滑、搜索入口）。所有 Tab 内容补 `contentTopPadding`/`bottomInset`。
 12. **主题系统**：6 套配色（珊瑚/海盐/抹茶/葡萄/樱花/石墨）× 4 种风格（鲜明/柔和/沉浸/单色）× 浅色/深色/跟随系统；持久化到 settings（`theme_mode/theme_style/theme_seed`）。
 13. **应用内更新**：`UpdateService` 优先读 `releases.atom`（不耗 API 配额），失败再读 `/releases/latest`；启动 2 秒后自动检查（24h 一次），设置 About 有手动入口；Android 下载 APK 后校验 SHA-256/大小/PK 头，通过 MethodChannel `rankumi/update_bridge` 调系统安装器；Windows 下载 zip 并在资源管理器定位。Release 现在附 `sha256sums.txt`。
 14. **网络优化**：收藏 10 分钟内存缓存、五种状态并发拉取、TLS/HTTP 读取失败自动重建 HttpClient 重试、B 站 `forceRefresh`、搜索 5 分钟缓存；收藏分页 3 路并发后，实测 555 部「看过」首次导入约 12 秒，二次打开 2 秒内命中缓存；刷新保留旧列表。
+15. **B 站扫码登录**：`BilibiliWebSession` 用 `passport.bilibili.com` 生成二维码并每 2 秒轮询；登录成功只保存 cookie + uid + 昵称；设置页和选番页都能扫码/退出，`qr_flutter` 负责渲染。
+16. **B 站我的追番**：`/x/space/bangumi/follow/list` 分页读取全部/想看/在看/看过，选番页可直接多选导入；未登录时引导扫码，不影响索引浏览。
+17. **B 站索引全字段筛选**：筛选定义来自 `/pgc/season/index/condition`（失败有本地兜底）；支持类型/配音/地区/状态/版权/付费/季度/年份/风格 + 5 种排序与升降序。**年份必须传区间字符串**，如 `[2022,2023)`；`area` 等字段同样直接传给 `/result`。
+18. **Bangumi 搜索筛选**：`/v0/search/subjects` 支持类型、开播年份、最低评分、标签和排序（匹配度/热度/排名/评分），选番页用底部筛选面板配置。
+19. **移动端选番/制谱**：分级和评分卡片在窄屏用 72px 小卡，对决双栏阈值降到 600；条目详情增加「移到分级 / 置顶 / 上移 / 下移 / 置底」，手机不必长距离拖动。
+20. **首页数据源模块**：新增 Bangumi 与哔哩哔哩两张卡片，显示登录状态，点开进入对应收藏/追番/索引，多选后直接建谱；设置页同步展示 B 站账号状态。
+21. **B 站索引无限滚动 + 真全选**：列表滚到接近底部自动追加下一页（仍保留「加载更多」兜底）；「全选」会按当前筛选以 100 部/页拉完整个索引（最多 60 页）后再全选，进度条显示 `已加载 / 总数`，超过 500 部先确认。追番和 Bangumi 收藏本身已是全量加载，全选即全量。
+22. **性能优化（大谱不卡）**：
+   - 撤销栈从 JSON 序列化改为 `Board.copy()` 轻量深拷贝（`AnimeRef` 共享），大谱每次操作不再整榜编码；`BoardItem/Tier/DuelState` 都有 `copy()`。
+   - 分级视图去掉 `IntrinsicHeight`，改 Stack + Positioned 色条，避免每个档位先对整组卡片做一次 intrinsic 测量。
+   - 封面按显示宽度 `memCacheWidth` 解码（不再按原图解码），并用 `VisibilityDetector` 只加载滚进视口的封面；300 部同档位不会一次发几百个图片请求。封面加载过的保持不动。
+   - 编辑器自动保存 `notify: false`，不再每 500ms 让首页/探索/设置一起重建；返回或导出时 `flush()` 统一通知。
+   - 导出逐页渲染、编码后立刻释放位图，封面解码宽度降到约 1.2×卡片宽，避免多页长图 + 300 张封面同时占内存。
+   - 设置页内容限宽 760 居中，首页/探索限宽 1080；设置新增「存储与缓存」可一键清封面缓存。
 
 ## 6. 关键设计约束（别改坏）
 
@@ -164,7 +178,7 @@ test/
 4. **导出视觉打磨**：真实封面裁剪、超长标题、分页边界、深色水印可读性；宽屏/窄屏各看一遍。
 5. **依赖清理**：`flutter_web_auth_2` / `webview_flutter` 已不再需要（登录改成网页 cookie），可删掉以消除 Gradle KGP 警告。
 6. **window_manager 迁移**：从 `legacy.dart` 换成 0.6 原生 API，清掉剩余 deprecation info。
-7. **B 站数据**：索引接口的 year/area 参数已失效（见第 8 节），后续要么接详情/搜索，要么只保留索引 + 本地过滤。
+7. **B 站数据**：索引筛选已按官方 condition 接口接通（年份用 `[YYYY,YYYY+1)`）；后续可补 B 站关键词搜索（需要 WBI 签名）。
 8. **二期 Toy**：先写最小 Toy 验证 `fetch`/XHR 是否被平台允许，再决定架构，不要先写后端。
 
 ## 8. Bangumi / B 站接口与登录（含实测）
@@ -185,11 +199,17 @@ test/
 - **个人令牌（兜底）**：`https://next.bgm.tv/demo/access-token`，令牌与 OAuth access token 等价；设置页「用个人令牌」输入。
 - OAuth（旧路径保留代码）：授权 `https://bgm.tv/oauth/authorize`，换 token `https://bgm.tv/oauth/access_token`；需要自建应用和 Client Secret，已不在主 UI 暴露。
 - 参考项目：xiaoyvyv/bangumi 内置自家 `APP_ID/APP_SECRET`，czy0729/Bangumi 同样用自己的 OAuth 应用 + WebView 截 code。**不要复用它们的凭据**；我们改为邮箱密码 + 网页 cookie，避免依赖任何第三方应用身份。
-- **B 站索引实测（2026-11-30）**：
-  - `area`、`year` 参数**已被服务端忽略**：不同年份/地区返回同一批结果；只有 `page/pagesize` 生效。
-  - 因此 `library_page` 不再展示假的年份/地区筛选，改成“加载索引 + 本地标题过滤 + 加载更多”。
+- **B 站索引实测（2026-12-01）**：
+  - 筛选字段：`season_version/spoken_language_type/area/is_finish/copyright/season_status/season_month/year/style_id`，`st=1`，`order` 为排序字段（3 追番人数、0 更新时间、4 最高评分、2 播放量、5 开播时间），`sort=1` 升序。
+  - **年份必须是区间字符串**：`year=[2022,2023)`；传 `2022` 会被忽略。已实测 `year=[2022,2023)&style_id=10017` 只返回 4 部符合条件的结果。
+  - 筛选项定义来自 `GET /pgc/season/index/condition?season_type=1&type=1`；接口失败时使用本地兜底列表。
   - `GET /pgc/view/web/season?season_id=` 详情接口仍可用（评分/简介/集数），封面请求需 UA + `Referer: https://www.bilibili.com/`。
-- B 站搜索接口返回 412（需要 WBI + cookie），V1 不接；用索引缓存 + 本地标题过滤。
+- **B 站扫码登录 / 追番**：
+  - `GET https://passport.bilibili.com/x/passport-login/web/qrcode/generate` → `url` + `qrcode_key`；
+  - 轮询 `/poll?qrcode_key=`，`data.code`：0 成功、86090 已扫码、86038 过期；
+  - 成功后 cookie（SESSDATA 等）保存在 `flutter_secure_storage`，`/x/web-interface/nav` 校验并取 `mid/uname`；
+  - 追番列表：`GET https://api.bilibili.com/x/space/bangumi/follow/list?type=1&follow_status=0&pn=1&ps=30&vmid=UID`，登录 cookie 可读私密列表。
+- B 站关键词搜索仍需 WBI 签名，V1 不接；用官方索引筛选 + 本地标题过滤。
 - 封面：`cached_network_image` 全部显式传 `rankumiCacheManager`；导出也走同一个缓存管理器，并发 6 张。
 
 ## 9. B 站 Toy 二期的硬约束（未变）
@@ -205,7 +225,8 @@ test/
 
 ## 10. 已知问题 / 待验证
 
-- **许可证**：`prism_ui` 是 GPL-3.0，vendor 在 `third_party/prism_ui`。当前仓库私有；一旦对外分发，整个 App 需按 GPL-3.0 处理。若要闭源分发，需要换 UI 库或取得授权。
+- **许可证**：`prism_ui` 是 GPL-3.0，vendor 在 `third_party/prism_ui`。仓库已公开，对外分发时整个 App 需按 GPL-3.0 处理。若要闭源分发，需要换 UI 库或取得授权。
+- **`CachedNetworkImage` 的 `maxWidthDiskCache`**：本机 Windows + 自定义 `rankumiCacheManager` 下设置它会导致封面一直停在占位图（不报错、也不下载）。只保留 `memCacheWidth` 即可；不要为了省磁盘再加 `maxWidthDiskCache`。
 - **prism_ui 兼容补丁**：vendor 版只加了 `rendering.dart` import（见 `third_party/prism_ui/PATCHES.md`）；升级 Flutter 后可尝试移除 override。
 - **登录验证码**：Bangumi 在多次失败/风控时会要求图形验证码，当前能拉图并弹窗输入；输错会自动换一张。仍可能有 Passkey/两步验证账号无法用密码登录，需要改用个人令牌。
 - **密码安全**：不保存密码，只保存 cookie；cookie 通过 `flutter_secure_storage` 存储。退出登录会清除 cookie/token。
@@ -221,7 +242,7 @@ test/
 
 ## 11. 新会话开场提示（直接复制）
 
-> 读 `E:\DSHub\Rankumi\HANDOFF.md`。日常开发用 `bash tool/dev.sh` 热重载；本地版已闭环，UI 全换成 prism_ui，登录是邮箱密码 + 图形验证码（不保存密码、只存 cookie），tests 21/21。先做第 7 节的真实账号登录/私有收藏/封面验证，注意第 3 节的代理、`unset CL`、junction 和 prism vendor 补丁。
+> 读 `E:\DSHub\Rankumi\HANDOFF.md`。日常开发用 `bash tool/dev.sh` 热重载；本地版已闭环，UI 全换成 prism_ui，登录是邮箱密码 + 图形验证码（不保存密码、只存 cookie），tests 23/23。先做第 7 节的真实账号登录/私有收藏/封面验证，注意第 3 节的代理、`unset CL`、junction 和 prism vendor 补丁。
 
 ## 12. 发布流程（确认满意后执行）
 

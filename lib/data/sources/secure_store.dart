@@ -19,6 +19,9 @@ class SecureStore {
   static const String _username = 'bgm_username';
   static const String _webCookies = 'bgm_web_cookies';
   static const String _webUsername = 'bgm_web_username';
+  static const String _biliCookies = 'bili_web_cookies';
+  static const String _biliUid = 'bili_uid';
+  static const String _biliUsername = 'bili_username';
 
   Future<void> saveClient(String id, String secret) async {
     await _storage.write(key: _clientId, value: id);
@@ -105,6 +108,43 @@ class SecureStore {
   Future<void> clearWebSession() async {
     await _storage.delete(key: _webCookies);
     await _storage.delete(key: _webUsername);
+  }
+
+  Future<void> saveBiliSession(
+    Map<String, String> cookies,
+    int uid,
+    String username,
+  ) async {
+    await _storage.write(key: _biliCookies, value: jsonEncode(cookies));
+    await _storage.write(key: _biliUid, value: '$uid');
+    await _storage.write(key: _biliUsername, value: username);
+  }
+
+  Future<(Map<String, String>, int?, String?)?> readBiliSession() async {
+    final raw = await _storage.read(key: _biliCookies);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final cookies = <String, String>{
+        for (final entry in decoded.entries)
+          '${entry.key}': '${entry.value}',
+      };
+      if (cookies.isEmpty) return null;
+      return (
+        cookies,
+        int.tryParse(await _storage.read(key: _biliUid) ?? ''),
+        await _storage.read(key: _biliUsername),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> clearBiliSession() async {
+    await _storage.delete(key: _biliCookies);
+    await _storage.delete(key: _biliUid);
+    await _storage.delete(key: _biliUsername);
   }
 
   Future<void> clearSession() async {

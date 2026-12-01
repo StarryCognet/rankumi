@@ -15,6 +15,7 @@ import '../data/sources/bangumi_api.dart';
 import '../data/sources/bangumi_auth.dart';
 import '../data/sources/bangumi_web_session.dart';
 import '../data/sources/bilibili_api.dart';
+import '../data/sources/bilibili_web_session.dart';
 import '../data/update_service.dart';
 import '../data/sources/secure_store.dart';
 
@@ -29,8 +30,10 @@ class AppState extends ChangeNotifier {
     required this.bilibili,
     required this.auth,
     required this.webSession,
+    BilibiliWebSession? biliSession,
     UpdateService? updateService,
-  }) : updateService = updateService ?? UpdateService();
+  }) : biliSession = biliSession ?? BilibiliWebSession(),
+       updateService = updateService ?? UpdateService();
 
   final AppDatabase db;
   final BoardRepository boardsRepo;
@@ -40,6 +43,7 @@ class AppState extends ChangeNotifier {
   final BilibiliApi bilibili;
   final BangumiAuth auth;
   final BangumiWebSession webSession;
+  final BilibiliWebSession biliSession;
   final UpdateService updateService;
 
   List<Board> boards = [];
@@ -57,6 +61,8 @@ class AppState extends ChangeNotifier {
   bool refreshingSession = false;
 
   bool get isLoggedIn => webSession.isLoggedIn || bangumi.hasToken;
+
+  bool get isBiliLoggedIn => biliSession.isLoggedIn;
 
   /// 兼容旧调用点；登录不一定来自 OAuth。
   bool get hasOAuthToken => isLoggedIn;
@@ -103,6 +109,16 @@ class AppState extends ChangeNotifier {
       appVersion = kAppVersion;
     }
 
+    final savedBili = await secure.readBiliSession();
+    if (savedBili != null) {
+      biliSession.restore(
+        cookies: savedBili.$1,
+        uid: savedBili.$2,
+        username: savedBili.$3,
+      );
+      unawaited(_verifyBiliSession());
+    }
+
     final savedWeb = await secure.readWebSession();
     if (savedWeb != null) {
       webSession.restore(cookies: savedWeb.$1, username: savedWeb.$2);
@@ -130,6 +146,40 @@ class AppState extends ChangeNotifier {
     if (webSession.isLoggedIn) {
       unawaited(_verifyWebSession());
     }
+  }
+
+  Future<void> _verifyBiliSession() async {
+    if (!biliSession.isLoggedIn) return;
+    final ok = await biliSession.verify();
+    if (!ok) return;
+    final uid = biliSession.uid;
+    if (uid != null) {
+      await secure.saveBiliSession(
+        biliSession.cookieSnapshot,
+        uid,
+        biliSession.username ?? '',
+      );
+      notifyListeners();
+    }
+  }
+
+  Future<void> completeBiliLogin() async {
+    final ok = await biliSession.verify();
+    if (!ok) throw AuthException('B 站登录状态无效，请重新扫码。');
+    final uid = biliSession.uid;
+    if (uid == null) throw AuthException('B 站没有返回 UID。');
+    await secure.saveBiliSession(
+      biliSession.cookieSnapshot,
+      uid,
+      biliSession.username ?? '',
+    );
+    notifyListeners();
+  }
+
+  Future<void> logoutBili() async {
+    await secure.clearBiliSession();
+    biliSession.clear();
+    notifyListeners();
   }
 
   Future<void> _verifyWebSession() async {
@@ -194,7 +244,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> saveBoard(Board board) async {
+  /// 编辑器自动保存时用 `notify: false`：只落库和更新内存，
+  /// 不必每 500ms 让首页/探索/设置一起重建；返回首页时 flush 会统一通知。
+  Future<void> saveBoard(Board board, {bool notify = true}) async {
     await boardsRepo.save(board);
     final index = boards.indexWhere((b) => b.id == board.id);
     if (index >= 0) {
@@ -203,7 +255,7 @@ class AppState extends ChangeNotifier {
       boards.insert(0, board);
     }
     boards.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-    notifyListeners();
+    if (notify) notifyListeners();
   }
 
   Future<void> deleteBoard(String id) async {

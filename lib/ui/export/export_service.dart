@@ -49,21 +49,23 @@ class ExportService {
       maxPageHeight: maxPageHeight,
     );
     final covers = await _loadCovers(board);
-    final images = await ExportRenderer.renderPages(
-      board: board,
-      plan: plan,
-      covers: covers,
-    );
     final pngs = <Uint8List>[];
     try {
-      for (final image in images) {
-        final data = await image.toByteData(format: ui.ImageByteFormat.png);
-        if (data != null) pngs.add(data.buffer.asUint8List());
+      for (final page in plan.pages) {
+        final image = await ExportRenderer.renderPage(
+          board: board,
+          page: page,
+          scale: plan.scale,
+          covers: covers,
+        );
+        try {
+          final data = await image.toByteData(format: ui.ImageByteFormat.png);
+          if (data != null) pngs.add(data.buffer.asUint8List());
+        } finally {
+          image.dispose();
+        }
       }
     } finally {
-      for (final image in images) {
-        image.dispose();
-      }
       for (final cover in covers.values) {
         cover.dispose();
       }
@@ -83,9 +85,9 @@ class ExportService {
     if (entries.isEmpty) return images;
 
     final cache = rankumiCacheManager;
-    final targetWidth = ((board.style.width / board.style.columns) * 1.5)
+    final targetWidth = ((board.style.width / board.style.columns) * 1.2)
         .round()
-        .clamp(320, 1200);
+        .clamp(240, 900);
     var next = 0;
     Future<void> worker() async {
       while (true) {
@@ -115,7 +117,7 @@ class ExportService {
     }
 
     await Future.wait([
-      for (var i = 0; i < math.min(6, entries.length); i++) worker(),
+      for (var i = 0; i < math.min(4, entries.length); i++) worker(),
     ]);
     return images;
   }

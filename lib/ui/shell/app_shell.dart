@@ -61,7 +61,7 @@ class _AppShellState extends State<AppShell> {
             NavigationSidebar(
               destinations: const [
                 SidebarDestination(glyph: AppGlyphs.home, label: '我的谱'),
-                SidebarDestination(glyph: AppGlyphs.grid, label: '探索'),
+                SidebarDestination(glyph: AppGlyphs.explore, label: '探索'),
                 SidebarDestination(glyph: AppGlyphs.settings, label: '设置'),
               ],
               selectedIndex: _index,
@@ -95,7 +95,10 @@ class _AppShellState extends State<AppShell> {
           ? NavigationDock(
               destinations: const [
                 NavigationDockDestination(glyph: AppGlyphs.home, label: '我的谱'),
-                NavigationDockDestination(glyph: AppGlyphs.grid, label: '探索'),
+                NavigationDockDestination(
+                  glyph: AppGlyphs.explore,
+                  label: '探索',
+                ),
                 NavigationDockDestination(
                   glyph: AppGlyphs.settings,
                   label: '设置',

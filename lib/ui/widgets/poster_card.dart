@@ -1,11 +1,18 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../core/constants.dart';
 import '../../data/cover_cache.dart';
 import '../../data/models/anime_ref.dart';
 import '../theme.dart';
+
+/// 按实际显示宽度限制解码尺寸，避免一屏几百张封面按原图解码吃满内存。
+int coverMemCacheWidth(BuildContext context, double logicalWidth) {
+  final dpr = MediaQuery.devicePixelRatioOf(context);
+  return (logicalWidth * dpr).round().clamp(96, 900);
+}
 
 /// 番剧封面卡片：分级、评分、数字榜共用。
 class PosterCard extends StatelessWidget {
@@ -49,7 +56,10 @@ class PosterCard extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    _Cover(ref: ref),
+                    _Cover(
+                      ref: ref,
+                      cacheWidth: coverMemCacheWidth(context, width),
+                    ),
                     if (rank != null)
                       Positioned(
                         left: 6,
@@ -105,27 +115,56 @@ class PosterCard extends StatelessWidget {
   }
 }
 
-class _Cover extends StatelessWidget {
-  const _Cover({required this.ref});
+class _Cover extends StatefulWidget {
+  const _Cover({required this.ref, required this.cacheWidth});
 
   final AnimeRef ref;
+  final int cacheWidth;
+
+  @override
+  State<_Cover> createState() => _CoverState();
+}
+
+class _CoverState extends State<_Cover> {
+  late final Key _visibilityKey = UniqueKey();
+  bool _visible = false;
+
+  @override
+  void didUpdateWidget(covariant _Cover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.ref.coverUrl != widget.ref.coverUrl) _visible = false;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final placeholder = CoverPlaceholder(title: ref.displayTitle);
-    final url = ref.coverUrl;
+    final placeholder = CoverPlaceholder(title: widget.ref.displayTitle);
+    final url = widget.ref.coverUrl;
     if (url == null || url.isEmpty) return placeholder;
-    return CachedNetworkImage(
-      cacheManager: rankumiCacheManager,
-      imageUrl: url,
-      fit: BoxFit.cover,
-      httpHeaders: const {
-        'User-Agent': kUserAgent,
-        'Referer': kBilibiliReferer,
+    // 分级/评分视图会把同档位所有卡片一次性建出来；如果每张都立刻发请求，
+    // 300 部就会瞬间打出 300 个封面请求，把代理和图片解码队列堵死。
+    // 只在卡片真正滚进视口后才开始加载，加载过的保持不动。
+    return VisibilityDetector(
+      key: _visibilityKey,
+      onVisibilityChanged: (info) {
+        if (!_visible && info.visibleFraction > 0 && mounted) {
+          setState(() => _visible = true);
+        }
       },
-      fadeInDuration: const Duration(milliseconds: 120),
-      placeholder: (_, _) => placeholder,
-      errorWidget: (_, _, _) => placeholder,
+      child: _visible
+          ? CachedNetworkImage(
+              cacheManager: rankumiCacheManager,
+              imageUrl: url,
+              fit: BoxFit.cover,
+              memCacheWidth: widget.cacheWidth,
+              httpHeaders: const {
+                'User-Agent': kUserAgent,
+                'Referer': kBilibiliReferer,
+              },
+              fadeInDuration: const Duration(milliseconds: 120),
+              placeholder: (_, _) => placeholder,
+              errorWidget: (_, _, _) => placeholder,
+            )
+          : placeholder,
     );
   }
 }

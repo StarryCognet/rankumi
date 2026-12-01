@@ -23,6 +23,8 @@ class Tier {
     colorValue: (json['colorValue'] as num?)?.toInt() ?? 0xFF868E96,
   );
 
+  Tier copy() => Tier(id: id, name: name, colorValue: colorValue);
+
   static List<Tier> defaults() => [
     Tier(name: 'S', colorValue: 0xFFFF6B6B),
     Tier(name: 'A', colorValue: 0xFFFFA94D),

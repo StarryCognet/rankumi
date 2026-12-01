@@ -123,6 +123,74 @@ Future<void> showItemSheet(
                     ),
                   ],
                 ),
+                if (controller.board.mode == BoardMode.tier) ...[
+                  const SizedBox(height: 18),
+                  Text('移动到档位', style: AppTextStyle.headline.of(sheetContext)),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 7,
+                    runSpacing: 7,
+                    children: [
+                      for (final tier in controller.board.tiers)
+                        Chip(
+                          label: tier.name,
+                          selected: current.tierId == tier.id,
+                          onPressed: () => controller.moveItem(
+                            current.ref.key,
+                            tier.id,
+                            controller.board.itemsInTier(tier.id).length,
+                          ),
+                        ),
+                      Chip(
+                        label: '未分级',
+                        selected: current.tierId == null,
+                        onPressed: () => controller.moveItem(
+                          current.ref.key,
+                          null,
+                          controller.board.itemsInTier(null).length,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '也可以长按封面拖到目标档位。',
+                    style: AppTextStyle.caption2
+                        .of(sheetContext)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ],
+                if (controller.board.mode == BoardMode.rank) ...[
+                  const SizedBox(height: 18),
+                  Text('调整名次', style: AppTextStyle.headline.of(sheetContext)),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 7,
+                    runSpacing: 7,
+                    children: [
+                      OutlinedButton(
+                        onPressed: () =>
+                            controller.moveItemBy(current.ref.key, -9999),
+                        child: const Text('置顶'),
+                      ),
+                      OutlinedButton(
+                        onPressed: () =>
+                            controller.moveItemBy(current.ref.key, -1),
+                        child: const Text('上移'),
+                      ),
+                      OutlinedButton(
+                        onPressed: () =>
+                            controller.moveItemBy(current.ref.key, 1),
+                        child: const Text('下移'),
+                      ),
+                      OutlinedButton(
+                        onPressed: () =>
+                            controller.moveItemBy(current.ref.key, 9999),
+                        child: const Text('置底'),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 18),
                 generateSection(
                   items: [
@@ -175,6 +243,7 @@ class _Cover extends StatelessWidget {
       cacheManager: rankumiCacheManager,
       imageUrl: url,
       fit: BoxFit.cover,
+      memCacheWidth: coverMemCacheWidth(context, 96),
       httpHeaders: const {
         'User-Agent': kUserAgent,
         'Referer': kBilibiliReferer,

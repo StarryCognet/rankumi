@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
@@ -20,7 +21,9 @@ class TierView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final board = controller.board;
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return ListView(
+      scrollCacheExtent: const ScrollCacheExtent.pixels(600),
       padding: EdgeInsets.fromLTRB(14, 4, 14, context.bottomInset + 24),
       children: [
         _TierRow(
@@ -28,6 +31,8 @@ class TierView extends StatelessWidget {
           tier: null,
           label: '未分级',
           colorValue: 0xFF495057,
+          cardWidth: compact ? 72 : 104,
+          labelWidth: compact ? 58 : 74,
         ),
         for (final tier in board.tiers)
           _TierRow(
@@ -35,6 +40,8 @@ class TierView extends StatelessWidget {
             tier: tier,
             label: tier.name,
             colorValue: tier.colorValue,
+            cardWidth: compact ? 72 : 104,
+            labelWidth: compact ? 58 : 74,
           ),
         Padding(
           padding: const EdgeInsets.only(top: 6, left: 4),
@@ -72,132 +79,143 @@ class _TierRow extends StatelessWidget {
     required this.tier,
     required this.label,
     required this.colorValue,
+    required this.cardWidth,
+    required this.labelWidth,
   });
 
   final BoardController controller;
   final Tier? tier;
   final String label;
   final int colorValue;
+  final double cardWidth;
+  final double labelWidth;
 
   @override
   Widget build(BuildContext context) {
     final board = controller.board;
     final items = board.itemsInTier(tier?.id);
     final scheme = context.colorScheme;
+    final labelContent = Container(
+      width: labelWidth,
+      color: Color(colorValue),
+      padding: const EdgeInsets.fromLTRB(4, 14, 4, 10),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w900,
+              color: Color(0xFFFFFFFF),
+            ),
+          ),
+          if (tier != null)
+            PopupAnchor(
+              targetBuilder: (open) => IconButton(
+                icon: const GlyphIcon(
+                  Glyphs.more,
+                  size: 16,
+                  color: Color(0xBBFFFFFF),
+                ),
+                onPressed: open,
+              ),
+              popupBuilder: (_) => PopupMenu(
+                items: [
+                  PopupMenuItem(
+                    label: '重命名',
+                    glyph: AppGlyphs.edit,
+                    onPressed: () => _rename(context),
+                  ),
+                  PopupMenuItem(
+                    label: '改颜色',
+                    glyph: AppGlyphs.star,
+                    onPressed: () => _changeColor(context),
+                  ),
+                  PopupMenuItem(
+                    label: '上移',
+                    glyph: AppGlyphs.up,
+                    onPressed: () => controller.moveTier(tier!.id, -1),
+                  ),
+                  PopupMenuItem(
+                    label: '下移',
+                    glyph: AppGlyphs.down,
+                    onPressed: () => controller.moveTier(tier!.id, 1),
+                  ),
+                  PopupMenuItem(
+                    label: '删除档位',
+                    glyph: AppGlyphs.trash,
+                    danger: true,
+                    onPressed: () => controller.deleteTier(tier!.id),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Surface(
         color: SurfaceLevel.card.colorOf(scheme),
         shape: AppShape.lg,
         clipBehavior: Clip.antiAlias,
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                width: 74,
-                color: Color(colorValue),
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                        color: Color(0xFFFFFFFF),
-                      ),
-                    ),
-                    if (tier != null)
-                      PopupAnchor(
-                        targetBuilder: (open) => IconButton(
-                          icon: const GlyphIcon(
-                            Glyphs.more,
-                            size: 16,
-                            color: Color(0xBBFFFFFF),
-                          ),
-                          onPressed: open,
-                        ),
-                        popupBuilder: (_) => PopupMenu(
-                          items: [
-                            PopupMenuItem(
-                              label: '重命名',
-                              glyph: AppGlyphs.edit,
-                              onPressed: () => _rename(context),
-                            ),
-                            PopupMenuItem(
-                              label: '改颜色',
-                              glyph: AppGlyphs.star,
-                              onPressed: () => _changeColor(context),
-                            ),
-                            PopupMenuItem(
-                              label: '上移',
-                              glyph: AppGlyphs.up,
-                              onPressed: () =>
-                                  controller.moveTier(tier!.id, -1),
-                            ),
-                            PopupMenuItem(
-                              label: '下移',
-                              glyph: AppGlyphs.down,
-                              onPressed: () => controller.moveTier(tier!.id, 1),
-                            ),
-                            PopupMenuItem(
-                              label: '删除档位',
-                              glyph: AppGlyphs.trash,
-                              danger: true,
-                              onPressed: () => controller.deleteTier(tier!.id),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: DragTarget<String>(
-                  onWillAcceptWithDetails: (details) =>
-                      board.itemByKey(details.data)?.tierId != tier?.id,
-                  onAcceptWithDetails: (details) {
-                    controller.moveItem(details.data, tier?.id, items.length);
-                  },
-                  builder: (context, candidate, rejected) {
-                    return AnimatedContainer(
-                      duration: const Duration(milliseconds: 120),
-                      constraints: const BoxConstraints(minHeight: 132),
-                      padding: const EdgeInsets.all(10),
-                      color: candidate.isNotEmpty
-                          ? scheme.primary.withValues(alpha: 0.08)
-                          : const Color(0x00000000),
-                      child: items.isEmpty
-                          ? Center(
-                              child: Text(
-                                candidate.isNotEmpty ? '放到「$label」' : '拖到这里',
-                                style: AppTextStyle.footnote
-                                    .of(context)
-                                    .copyWith(color: scheme.onSurfaceVariant),
+        // 不再用 IntrinsicHeight：它会先对整个 Wrap 做一次 intrinsic 测量，
+        // 档位里番剧一多就会明显卡顿。Stack + Positioned 让色条自然撑满高度。
+        child: Stack(
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(width: labelWidth),
+                Expanded(
+                  child: DragTarget<String>(
+                    onWillAcceptWithDetails: (details) =>
+                        board.itemByKey(details.data)?.tierId != tier?.id,
+                    onAcceptWithDetails: (details) {
+                      controller.moveItem(details.data, tier?.id, items.length);
+                    },
+                    builder: (context, candidate, rejected) {
+                      return AnimatedContainer(
+                        duration: const Duration(milliseconds: 120),
+                        constraints: const BoxConstraints(minHeight: 132),
+                        padding: const EdgeInsets.all(10),
+                        color: candidate.isNotEmpty
+                            ? scheme.primary.withValues(alpha: 0.08)
+                            : const Color(0x00000000),
+                        child: items.isEmpty
+                            ? Center(
+                                child: Text(
+                                  candidate.isNotEmpty ? '放到「$label」' : '拖到这里',
+                                  style: AppTextStyle.footnote
+                                      .of(context)
+                                      .copyWith(color: scheme.onSurfaceVariant),
+                                ),
+                              )
+                            : Wrap(
+                                spacing: 10,
+                                runSpacing: 12,
+                                children: [
+                                  for (var i = 0; i < items.length; i++)
+                                    _TierCard(
+                                      key: ValueKey(items[i].ref.key),
+                                      controller: controller,
+                                      item: items[i],
+                                      tierId: tier?.id,
+                                      index: i,
+                                      width: cardWidth,
+                                    ),
+                                ],
                               ),
-                            )
-                          : Wrap(
-                              spacing: 10,
-                              runSpacing: 12,
-                              children: [
-                                for (var i = 0; i < items.length; i++)
-                                  _TierCard(
-                                    controller: controller,
-                                    item: items[i],
-                                    tierId: tier?.id,
-                                    index: i,
-                                  ),
-                              ],
-                            ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+            Positioned(left: 0, top: 0, bottom: 0, child: labelContent),
+          ],
         ),
       ),
     );
@@ -225,21 +243,25 @@ class _TierRow extends StatelessWidget {
 
 class _TierCard extends StatelessWidget {
   const _TierCard({
+    super.key,
     required this.controller,
     required this.item,
     required this.tierId,
     required this.index,
+    required this.width,
   });
 
   final BoardController controller;
   final BoardItem item;
   final String? tierId;
   final int index;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
     final card = PosterCard(
       ref: item.ref,
+      width: width,
       rate: item.effectiveRate == 0 ? null : item.effectiveRate,
       onTap: () => showItemSheet(context, controller, item),
     );
@@ -282,7 +304,7 @@ class _TierCard extends StatelessWidget {
         shape: AppShape.md,
         child: PosterCard(
           ref: item.ref,
-          width: 104,
+          width: width,
           rate: item.effectiveRate == 0 ? null : item.effectiveRate,
         ),
       ),

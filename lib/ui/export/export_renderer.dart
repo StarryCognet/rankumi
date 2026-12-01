@@ -30,17 +30,14 @@ class ExportRenderer {
     final images = <ui.Image>[];
     try {
       for (final page in plan.pages) {
-        final recorder = ui.PictureRecorder();
-        final canvas = Canvas(recorder);
-        _paintPage(canvas, page, board, plan.scale, covers);
-        final picture = recorder.endRecording();
         images.add(
-          await picture.toImage(
-            page.width.round().clamp(1, 20000),
-            page.height.round().clamp(1, 40000),
+          await renderPage(
+            board: board,
+            page: page,
+            scale: plan.scale,
+            covers: covers,
           ),
         );
-        picture.dispose();
       }
       return images;
     } catch (_) {
@@ -49,6 +46,25 @@ class ExportRenderer {
       }
       rethrow;
     }
+  }
+
+  /// 只渲染一页。导出服务逐页编码并立刻释放，避免多页长图同时占内存。
+  static Future<ui.Image> renderPage({
+    required Board board,
+    required ExportPageLayout page,
+    required double scale,
+    required Map<String, ui.Image> covers,
+  }) async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    _paintPage(canvas, page, board, scale, covers);
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(
+      page.width.round().clamp(1, 20000),
+      page.height.round().clamp(1, 40000),
+    );
+    picture.dispose();
+    return image;
   }
 
   static void _paintPage(

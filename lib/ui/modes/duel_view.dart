@@ -190,7 +190,7 @@ class _DuelRunning extends StatelessWidget {
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
-              if (constraints.maxWidth >= 720) {
+              if (constraints.maxWidth >= 600) {
                 return Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                   child: Row(
@@ -428,6 +428,7 @@ class _DuelCover extends StatelessWidget {
       cacheManager: rankumiCacheManager,
       imageUrl: url,
       fit: BoxFit.cover,
+      memCacheWidth: coverMemCacheWidth(context, 320),
       httpHeaders: const {
         'User-Agent': kUserAgent,
         'Referer': kBilibiliReferer,

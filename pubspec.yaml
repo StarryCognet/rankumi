@@ -1,7 +1,7 @@
 name: rankumi
 description: "Rankumi · 番谱 — 把你的 Bangumi 收藏排成一张谱。"
 publish_to: 'none'
-version: 0.3.3+7
+version: 0.3.4+8
 
 environment:
   sdk: ^3.13.5
@@ -36,6 +36,8 @@ dependencies:
   win32_registry: ^3.0.3
   package_info_plus: ^10.2.2
   crypto: ^3.0.8
+  visibility_detector: ^0.4.0+2
+  qr_flutter: ^4.1.0
 
 dev_dependencies:
   flutter_test:

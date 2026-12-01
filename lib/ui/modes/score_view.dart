@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 
@@ -44,7 +45,9 @@ class ScoreView extends StatelessWidget {
       ),
     ];
     final scheme = context.colorScheme;
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return ListView(
+      scrollCacheExtent: const ScrollCacheExtent.pixels(600),
       padding: EdgeInsets.fromLTRB(14, 4, 14, context.bottomInset + 24),
       children: [
         Padding(
@@ -61,6 +64,7 @@ class ScoreView extends StatelessWidget {
             key: ValueKey('score-group-${group.rate}'),
             controller: controller,
             group: group,
+            cardWidth: compact ? 72 : 86,
           ),
       ],
     );
@@ -75,10 +79,16 @@ class _ScoreGroupData {
 }
 
 class _ScoreGroup extends StatelessWidget {
-  const _ScoreGroup({super.key, required this.controller, required this.group});
+  const _ScoreGroup({
+    super.key,
+    required this.controller,
+    required this.group,
+    required this.cardWidth,
+  });
 
   final BoardController controller;
   final _ScoreGroupData group;
+  final double cardWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -164,10 +174,12 @@ class _ScoreGroup extends StatelessWidget {
                             children: [
                               for (var i = 0; i < group.items.length; i++)
                                 _ScoreCard(
+                                  key: ValueKey(group.items[i].ref.key),
                                   controller: controller,
                                   item: group.items[i],
                                   index: i,
                                   rate: rate,
+                                  width: cardWidth,
                                 ),
                             ],
                           ),
@@ -184,22 +196,25 @@ class _ScoreGroup extends StatelessWidget {
 
 class _ScoreCard extends StatelessWidget {
   const _ScoreCard({
+    super.key,
     required this.controller,
     required this.item,
     required this.index,
     required this.rate,
+    required this.width,
   });
 
   final BoardController controller;
   final BoardItem item;
   final int index;
   final int rate;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
     final card = PosterCard(
       ref: item.ref,
-      width: 86,
+      width: width,
       rate: item.effectiveRate == 0 ? null : item.effectiveRate,
       onTap: () => showItemSheet(context, controller, item),
     );
@@ -243,7 +258,7 @@ class _ScoreCard extends StatelessWidget {
         shape: AppShape.md,
         child: PosterCard(
           ref: item.ref,
-          width: 86,
+          width: width,
           rate: item.effectiveRate == 0 ? null : item.effectiveRate,
           showScore: false,
         ),

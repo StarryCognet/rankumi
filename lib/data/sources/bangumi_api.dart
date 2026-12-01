@@ -3,6 +3,43 @@ import '../../core/errors.dart';
 import '../../core/http_json.dart';
 import '../models/anime_ref.dart';
 
+/// Bangumi 搜索筛选。字段与 `/v0/search/subjects` 一致。
+class BangumiSearchOptions {
+  const BangumiSearchOptions({
+    this.type = kBangumiAnimeType,
+    this.sort = 'match',
+    this.yearFrom,
+    this.yearTo,
+    this.minRating,
+    this.tags = const [],
+  });
+
+  /// 1 书籍、2 动画、3 音乐、4 游戏、6 三次元。
+  final int type;
+
+  /// match 匹配度、heat 热度、rank 排名、score 评分。
+  final String sort;
+
+  final int? yearFrom;
+  final int? yearTo;
+  final double? minRating;
+  final List<String> tags;
+
+  String get cacheKey =>
+      '$type|$sort|$yearFrom|$yearTo|$minRating|${tags.join(',')}';
+
+  Map<String, dynamic> toFilter() => {
+    'type': [type],
+    if (tags.isNotEmpty) 'tag': tags,
+    if (yearFrom != null || yearTo != null)
+      'air_date': [
+        if (yearFrom != null) '>=${yearFrom!}-01-01',
+        if (yearTo != null) '<${yearTo! + 1}-01-01',
+      ],
+    if (minRating != null) 'rating': ['>=${minRating!}'],
+  };
+}
+
 class BangumiApi {
   BangumiApi({JsonHttp? http}) : _http = http ?? JsonHttp();
 
@@ -19,29 +56,31 @@ class BangumiApi {
   Map<String, String>? get _authHeaders =>
       _token == null ? null : {'Authorization': 'Bearer $_token'};
 
-  /// 搜索动画条目（type=2）。返回的条目已归一成 AnimeRef。
+  /// 搜索条目。返回的条目已归一成 AnimeRef。
   Future<List<AnimeRef>> search(
     String keyword, {
     int limit = 20,
     bool force = false,
+    BangumiSearchOptions options = const BangumiSearchOptions(),
   }) async {
     final trimmed = keyword.trim();
     if (trimmed.isEmpty) return [];
-    final cacheKey = '${trimmed.toLowerCase()}|$limit';
+    final cacheKey = '${trimmed.toLowerCase()}|$limit|${options.cacheKey}';
     final cached = _searchCache[cacheKey];
     if (!force &&
         cached != null &&
         DateTime.now().difference(cached.$1) < const Duration(minutes: 5)) {
       return cached.$2;
     }
+    final uri = Uri.parse('$kBangumiApiBase/v0/search/subjects')
+        .replace(queryParameters: {'limit': '$limit'});
     final data = await _http.postJson(
-      Uri.parse('$kBangumiApiBase/v0/search/subjects'),
+      uri,
       headers: _authHeaders,
       body: {
         'keyword': trimmed,
-        'filter': {
-          'type': [kBangumiAnimeType],
-        },
+        'sort': options.sort,
+        'filter': options.toFilter(),
       },
     );
     final list = (data is Map<String, dynamic> ? data['data'] : data) as List?;

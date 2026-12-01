@@ -14,24 +14,35 @@ abstract final class AppGlyphs {
   ]);
 
   static const settings = Glyph([
-    GlyphCircle(12, 12, 7.6, role: GlyphRole.line),
-    GlyphCircle(12, 12, 2.6, role: GlyphRole.line),
     GlyphPolyline([
-      GlyphVertex(12, 2.6),
-      GlyphVertex(12, 5),
+      GlyphVertex(4, 7),
+      GlyphVertex(20, 7),
     ], role: GlyphRole.line),
     GlyphPolyline([
-      GlyphVertex(12, 19),
-      GlyphVertex(12, 21.4),
+      GlyphVertex(4, 12),
+      GlyphVertex(20, 12),
     ], role: GlyphRole.line),
     GlyphPolyline([
-      GlyphVertex(2.6, 12),
-      GlyphVertex(5, 12),
+      GlyphVertex(4, 17),
+      GlyphVertex(20, 17),
     ], role: GlyphRole.line),
-    GlyphPolyline([
-      GlyphVertex(19, 12),
-      GlyphVertex(21.4, 12),
-    ], role: GlyphRole.line),
+    GlyphCircle(9, 7, 2.2, role: GlyphRole.line),
+    GlyphCircle(15, 12, 2.2, role: GlyphRole.line),
+    GlyphCircle(10, 17, 2.2, role: GlyphRole.line),
+  ]);
+
+  static const explore = Glyph([
+    GlyphCircle(12, 12, 8.4, role: GlyphRole.line),
+    GlyphPolyline(
+      [
+        GlyphVertex(15.8, 8.2),
+        GlyphVertex(13.2, 13.2),
+        GlyphVertex(8.2, 15.8),
+        GlyphVertex(10.8, 10.8),
+      ],
+      closed: true,
+      role: GlyphRole.line,
+    ),
   ]);
 
   static const star = Glyph([
@@ -82,6 +93,15 @@ abstract final class AppGlyphs {
 
   static const refresh = Glyph([
     GlyphPath('M20 12a8 8 0 1 1-2.34-5.66 M20 4v5h-5', role: GlyphRole.line),
+  ]);
+
+  static const qr = Glyph([
+    GlyphPath('M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z', role: GlyphRole.line),
+    GlyphPath(
+      'M14 14h2v2h-2z M18 14h2v2h-2z M14 18h2v2h-2z M18 18h2v2h-2z',
+      role: GlyphRole.detail,
+      solid: true,
+    ),
   ]);
 
   static const home = Glyph([

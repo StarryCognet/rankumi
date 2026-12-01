@@ -204,6 +204,18 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       canPop: !_busy,
       child: AlertDialog(
         title: '发现新版本 ${_info.latest}',
+        actions: [
+          TextButton(onPressed: _busy ? null : _later, child: const Text('稍后')),
+          if (_phase == _Phase.permission)
+            TextButton(
+              onPressed: _busy ? null : _openPermission,
+              child: const Text('去授权'),
+            ),
+          TextButton(
+            onPressed: _busy ? null : _primary,
+            child: Text(_primaryLabel),
+          ),
+        ],
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxHeight: MediaQuery.sizeOf(context).height * 0.55,
@@ -302,18 +314,6 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             ),
           ),
         ),
-        actions: [
-          TextButton(onPressed: _busy ? null : _later, child: const Text('稍后')),
-          if (_phase == _Phase.permission)
-            TextButton(
-              onPressed: _busy ? null : _openPermission,
-              child: const Text('去授权'),
-            ),
-          TextButton(
-            onPressed: _busy ? null : _primary,
-            child: Text(_primaryLabel),
-          ),
-        ],
       ),
     );
   }

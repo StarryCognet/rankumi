@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:uuid/uuid.dart';
 
 import 'anime_ref.dart';
@@ -95,6 +93,14 @@ class BoardItem {
     myRate: (json['myRate'] as num?)?.toInt(),
     note: json['note'] as String?,
   );
+
+  /// 撤销栈用的轻量拷贝：ref 是不可变对象，直接共享。
+  BoardItem copy() => BoardItem(
+    ref: ref,
+    tierId: tierId,
+    myRate: myRate,
+    note: note,
+  );
 }
 
 /// 两两对决的进度。排序在排序完成后才写回 items。
@@ -159,6 +165,17 @@ class DuelState {
     hi: (json['hi'] as num?)?.toInt() ?? 0,
     comparisons: (json['comparisons'] as num?)?.toInt() ?? 0,
     finished: json['finished'] as bool? ?? false,
+  );
+
+  DuelState copy() => DuelState(
+    active: active,
+    sorted: List.of(sorted),
+    pending: List.of(pending),
+    currentKey: currentKey,
+    lo: lo,
+    hi: hi,
+    comparisons: comparisons,
+    finished: finished,
   );
 }
 
@@ -263,7 +280,20 @@ class Board {
     updatedAt: (json['updatedAt'] as num?)?.toInt(),
   );
 
-  Board copy() => Board.fromJson(jsonDecode(jsonEncode(toJson())));
+  /// 不走 JSON 的深拷贝：撤销/复制榜单时只复制可变结构，
+  /// `AnimeRef` 本身不可变，可以共享引用。
+  Board copy() => Board(
+    id: id,
+    title: title,
+    subtitle: subtitle,
+    mode: mode,
+    tiers: tiers.map((tier) => tier.copy()).toList(),
+    items: items.map((item) => item.copy()).toList(),
+    style: style.copy(),
+    duel: duel.copy(),
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+  );
 
   /// 首次启动的示例谱：不依赖网络，方便直接体验四种模式。
   static Board demo() {

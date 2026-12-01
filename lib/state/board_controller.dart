@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -15,8 +14,8 @@ class BoardController extends ChangeNotifier {
   Board board;
   final AppState app;
 
-  final List<String> _undoStack = [];
-  final List<String> _redoStack = [];
+  final List<Board> _undoStack = [];
+  final List<Board> _redoStack = [];
   Timer? _saveTimer;
   bool _disposed = false;
 
@@ -28,7 +27,7 @@ class BoardController extends ChangeNotifier {
   // ---------------------------------------------------------------- 基础
 
   void _pushUndo() {
-    _undoStack.add(jsonEncode(board.toJson()));
+    _undoStack.add(board.copy());
     if (_undoStack.length > 60) _undoStack.removeAt(0);
     _redoStack.clear();
   }
@@ -44,7 +43,7 @@ class BoardController extends ChangeNotifier {
     _saveTimer = Timer(const Duration(milliseconds: 500), () async {
       if (_disposed) return;
       try {
-        await app.saveBoard(board);
+        await app.saveBoard(board, notify: false);
       } catch (error) {
         debugPrint('保存榜单失败: $error');
       }
@@ -58,19 +57,17 @@ class BoardController extends ChangeNotifier {
 
   void undo() {
     if (_undoStack.isEmpty) return;
-    final current = jsonEncode(board.toJson());
     final previous = _undoStack.removeLast();
-    _redoStack.add(current);
-    board = Board.fromJson(jsonDecode(previous) as Map<String, dynamic>);
+    _redoStack.add(board.copy());
+    board = previous;
     _changed();
   }
 
   void redo() {
     if (_redoStack.isEmpty) return;
-    final current = jsonEncode(board.toJson());
     final next = _redoStack.removeLast();
-    _undoStack.add(current);
-    board = Board.fromJson(jsonDecode(next) as Map<String, dynamic>);
+    _undoStack.add(board.copy());
+    board = next;
     _changed();
   }
 

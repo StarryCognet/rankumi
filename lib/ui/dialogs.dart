@@ -54,7 +54,6 @@ Future<bool> confirmDialog(
     child: AlertDialog(
       title: title,
       destructive: destructive,
-      child: message == null ? null : Text(message),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
@@ -65,6 +64,7 @@ Future<bool> confirmDialog(
           child: Text(confirm),
         ),
       ],
+      child: message == null ? null : Text(message),
     ),
   );
   return result ?? false;
@@ -79,13 +79,13 @@ Future<void> showMessage(
     context: context,
     child: AlertDialog(
       title: title,
-      child: message == null ? null : Text(message),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('好'),
         ),
       ],
+      child: message == null ? null : Text(message),
     ),
   );
 }
@@ -143,6 +143,16 @@ class _CaptchaDialogState extends State<_CaptchaDialog> {
     return AlertDialog(
       title: '输入验证码',
       hasFields: true,
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('确定'),
+        ),
+      ],
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -164,16 +174,6 @@ class _CaptchaDialogState extends State<_CaptchaDialog> {
           ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
-          child: const Text('确定'),
-        ),
-      ],
     );
   }
 }
@@ -215,13 +215,6 @@ class _TextPromptDialogState extends State<_TextPromptDialog> {
     return AlertDialog(
       title: widget.title,
       hasFields: true,
-      child: TextField(
-        controller: _controller,
-        autofocus: true,
-        obscureText: widget.obscure,
-        decoration: InputDecoration(hintText: widget.hint),
-        onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
-      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
@@ -232,6 +225,13 @@ class _TextPromptDialogState extends State<_TextPromptDialog> {
           child: Text(widget.confirm),
         ),
       ],
+      child: TextField(
+        controller: _controller,
+        autofocus: true,
+        obscureText: widget.obscure,
+        decoration: InputDecoration(hintText: widget.hint),
+        onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
+      ),
     );
   }
 }
@@ -271,6 +271,18 @@ class _TitleDialogState extends State<_TitleDialog> {
     return AlertDialog(
       title: widget.title,
       hasFields: true,
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        TextButton(
+          onPressed: () =>
+              Navigator.of(context)
+                  .pop((_title.text.trim(), _subtitle.text.trim())),
+          child: const Text('保存'),
+        ),
+      ],
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -286,18 +298,6 @@ class _TitleDialogState extends State<_TitleDialog> {
           ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        TextButton(
-          onPressed: () =>
-              Navigator.of(context)
-                  .pop((_title.text.trim(), _subtitle.text.trim())),
-          child: const Text('保存'),
-        ),
-      ],
     );
   }
 }
@@ -320,6 +320,16 @@ class _ColorDialogState extends State<_ColorDialog> {
     final scheme = context.colorScheme;
     return AlertDialog(
       title: widget.title,
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(_selected),
+          child: const Text('保存'),
+        ),
+      ],
       child: Wrap(
         spacing: 10,
         runSpacing: 10,
@@ -344,16 +354,6 @@ class _ColorDialogState extends State<_ColorDialog> {
             ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(_selected),
-          child: const Text('保存'),
-        ),
-      ],
     );
   }
 }

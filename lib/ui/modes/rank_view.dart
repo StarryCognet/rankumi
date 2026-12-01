@@ -144,6 +144,7 @@ class _Thumb extends StatelessWidget {
                 cacheManager: rankumiCacheManager,
                 imageUrl: url,
                 fit: BoxFit.cover,
+                memCacheWidth: coverMemCacheWidth(context, 40),
                 httpHeaders: const {
                   'User-Agent': kUserAgent,
                   'Referer': kBilibiliReferer,
