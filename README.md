@@ -58,6 +58,27 @@ Windows 构建有两种方式：开启系统“开发者模式”，或运行 `p
 - 英文名 Rankumi（rank + bangumi），中文名番谱。
 - Dart 包 `rankumi`，应用 ID `app.zcd.rankumi`。
 
+## 开发（热重载）
+
+日常开发不要反复 `flutter build` 再手动开 exe，用 `flutter run` 的常驻调试会话：
+
+```bash
+bash tool/dev.sh            # Windows
+bash tool/dev.sh <device>   # Android，例如 emulator-5554
+bash tool/dev.sh attach     # 附加到已运行的 debug 程序
+```
+
+启动后：
+
+- `r`：热重载，保留页面状态，改 widget/build 方法用它
+- `R`：热重启，改 `main()` / `initState` / 全局单例 / 插件注册用它
+- `q`：退出
+
+VS Code 打开仓库后选 **Rankumi (Windows · 热重载)** 或 **Rankumi (Android · 热重载)**；
+`.vscode/settings.json` 已配置保存即热重载。
+
+限制：改原生代码、`pubspec.yaml` 或新增插件后，需要停止、`flutter pub get` 再重新 `flutter run`；release 构建不支持热重载。
+
 ## 发布
 
 每次更新都要发 GitHub Release（Windows x64 zip + Android release APK）：

@@ -3,7 +3,7 @@
 > 更新时间：2026-11-30（第三轮）
 > 路径：`E:\DSHub\Rankumi`
 > 仓库：`https://github.com/StarryCognet/rankumi`（私有，`main` 分支）
-> 当前状态：**本地版功能闭环，产品化界面 + 应用内更新完成**。UI 全量 prism_ui，底部悬浮 Dock（我的谱/探索/设置）+ 探索页 + 6 套配色 × 4 种风格主题；登录默认邮箱密码 + 图形验证码（只存 cookie）；真实账号 555 部收藏导入验证成功；设置/启动可检查 GitHub Release（Atom 优先，API 限流也能用），Android 可下载校验并安装 APK。`flutter analyze` 无 error/warning；`flutter test` 21/21；Windows/Android release 构建成功；v0.3.1 已发布。
+> 当前状态：**本地版功能闭环，产品化界面 + 应用内更新完成**。UI 全量 prism_ui，底部悬浮 Dock（我的谱/探索/设置）+ 探索页 + 6 套配色 × 4 种风格主题；登录默认邮箱密码 + 图形验证码（只存 cookie）；真实账号 555 部收藏导入验证成功；设置/启动可检查 GitHub Release（Atom 优先，API 限流也能用），Android 可下载校验并安装 APK。`flutter analyze` 无 error/warning；`flutter test` 21/21；Windows/Android release 构建成功；v0.3.2 已发布。
 
 ## 1. 产品与命名
 
@@ -33,7 +33,14 @@
   - `PUB_CACHE=E:\pub-cache`
   - `GRADLE_USER_HOME=E:\gradle-home`
   - 建议再加 `TMP=E:\tmp`、`TEMP=E:\tmp`（本轮 C 盘曾 100% 满，导致 flutter test 报磁盘不足、DartWorker 线程创建失败）。
-- 常用命令（Git Bash）：
+- **日常开发用热重载**，不要每次 `flutter build` 再开 exe：
+  ```bash
+  bash tool/dev.sh            # Windows 调试 + 热重载
+  bash tool/dev.sh <device>   # Android
+  bash tool/dev.sh attach     # 附加到已运行的 debug 程序
+  ```
+  启动后 `r` 热重载、`R` 热重启、`q` 退出（已实测 `Performing hot reload... Reloaded`）。VS Code 已带 `.vscode/launch.json` 和保存自动热重载配置；改 `main()`/`initState`/全局单例/插件/原生代码要 `R` 或重新 run，改 `pubspec.yaml`/插件后要重新 `pub get`。
+- 常用命令（Git Bash，构建/发布才需要）：
 
 ```bash
 cd /e/DSHub/Rankumi
@@ -42,8 +49,8 @@ export PUB_CACHE=E:/pub-cache GRADLE_USER_HOME=E:/gradle-home TMP=E:/tmp TEMP=E:
 flutter pub get
 flutter analyze
 flutter test --concurrency=1    # 串行更稳，避免本机内存/页文件压力
-flutter run -d windows
-flutter build windows --debug
+bash tool/dev.sh               # 日常开发（热重载）
+flutter build windows --debug  # 需要独立 exe 时
 flutter build apk --debug
 ```
 
@@ -214,7 +221,7 @@ test/
 
 ## 11. 新会话开场提示（直接复制）
 
-> 读 `E:\DSHub\Rankumi\HANDOFF.md`。本地版已闭环，UI 全换成 prism_ui，登录是邮箱密码 + 图形验证码（不保存密码、只存 cookie），tests 18/18。先做第 7 节的真实账号登录/私有收藏/封面验证，注意第 3 节的代理、`unset CL`、junction 和 prism vendor 补丁。
+> 读 `E:\DSHub\Rankumi\HANDOFF.md`。日常开发用 `bash tool/dev.sh` 热重载；本地版已闭环，UI 全换成 prism_ui，登录是邮箱密码 + 图形验证码（不保存密码、只存 cookie），tests 21/21。先做第 7 节的真实账号登录/私有收藏/封面验证，注意第 3 节的代理、`unset CL`、junction 和 prism vendor 补丁。
 
 ## 12. 发布流程（每次更新必做）
 

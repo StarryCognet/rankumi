@@ -5,7 +5,7 @@ const String kAppName = 'Rankumi';
 const String kAppChineseName = '番谱';
 const String kAppFullName = 'Rankumi · 番谱';
 const String kSlogan = '看过的番，终有一谱。';
-const String kAppVersion = '0.3.1';
+const String kAppVersion = '0.3.2';
 
 /// Bangumi 要求可识别的 User-Agent，否则部分接口会直接拒绝。
 const String kUserAgent =
