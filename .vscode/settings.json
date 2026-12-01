@@ -1,4 +1,5 @@
 {
   "dart.flutterHotReloadOnSave": "all",
-  "dart.hotReloadProgress": "statusBar"
+  "dart.hotReloadProgress": "statusBar",
+  "dart.flutterRunAdditionalArgs": ["--no-pub"]
 }

@@ -3,7 +3,7 @@
 > 更新时间：2026-11-30（第三轮）
 > 路径：`E:\DSHub\Rankumi`
 > 仓库：`https://github.com/StarryCognet/rankumi`（私有，`main` 分支）
-> 当前状态：**本地版功能闭环，产品化界面 + 应用内更新完成**。UI 全量 prism_ui，底部悬浮 Dock（我的谱/探索/设置）+ 探索页 + 6 套配色 × 4 种风格主题；登录默认邮箱密码 + 图形验证码（只存 cookie）；真实账号 555 部收藏导入验证成功；设置/启动可检查 GitHub Release（Atom 优先，API 限流也能用），Android 可下载校验并安装 APK。`flutter analyze` 无 error/warning；`flutter test` 21/21；Windows/Android release 构建成功；v0.3.2 已发布。
+> 当前状态：**本地版功能闭环，产品化界面 + 应用内更新完成**。UI 全量 prism_ui，底部悬浮 Dock（我的谱/探索/设置）+ 探索页 + 6 套配色 × 4 种风格主题；登录默认邮箱密码 + 图形验证码（只存 cookie）；真实账号 555 部收藏导入验证成功；设置/启动可检查 GitHub Release（Atom 优先，API 限流也能用），Android 可下载校验并安装 APK。`flutter analyze` 无 error/warning；`flutter test` 21/21；Windows/Android release 构建成功；v0.3.3 已发布。
 
 ## 1. 产品与命名
 
@@ -39,7 +39,7 @@
   bash tool/dev.sh <device>   # Android
   bash tool/dev.sh attach     # 附加到已运行的 debug 程序
   ```
-  启动后 `r` 热重载、`R` 热重启、`q` 退出（已实测 `Performing hot reload... Reloaded`）。VS Code 已带 `.vscode/launch.json` 和保存自动热重载配置；改 `main()`/`initState`/全局单例/插件/原生代码要 `R` 或重新 run，改 `pubspec.yaml`/插件后要重新 `pub get`。
+  启动后 `r` 热重载、`R` 热重启、`q` 退出（已实测 `Performing hot reload... Reloaded`）。脚本顺序必须是「pub get → junction → flutter run --no-pub」，否则 `flutter run` 会重建插件目录并触发无开发者模式的 symlink 错误。VS Code 已带 `.vscode/launch.json` 和保存自动热重载配置；改 `main()`/`initState`/全局单例/插件/原生代码要 `R` 或重新 run，改 `pubspec.yaml`/插件后要重新 `pub get`。
 - 常用命令（Git Bash，构建/发布才需要）：
 
 ```bash

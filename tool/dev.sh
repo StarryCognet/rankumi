@@ -18,7 +18,10 @@ export GRADLE_USER_HOME="${GRADLE_USER_HOME:-E:/gradle-home}"
 export TMP="${TMP:-E:/tmp}"
 export TEMP="${TEMP:-E:/tmp}"
 
-python tool/windows_plugin_junctions.py >/dev/null 2>&1 || true
+# flutter run 默认会再跑 pub get 并重建插件链接，导致无开发者模式时失败；
+# 这里显式 pub get 后补 junction，再用 --no-pub 启动。
+flutter pub get
+python tool/windows_plugin_junctions.py
 
 TARGET="${1:-windows}"
 echo "设备: $TARGET"
@@ -26,5 +29,5 @@ echo "热重载 r / 热重启 R / 退出 q"
 if [ "$TARGET" = "attach" ]; then
   exec flutter attach -d windows
 else
-  exec flutter run -d "$TARGET" --debug
+  exec flutter run -d "$TARGET" --debug --no-pub
 fi

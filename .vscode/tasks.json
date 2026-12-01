@@ -1,0 +1,11 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "prepare-windows-plugins",
+      "type": "shell",
+      "command": "python tool/windows_plugin_junctions.py",
+      "problemMatcher": []
+    }
+  ]
+}
