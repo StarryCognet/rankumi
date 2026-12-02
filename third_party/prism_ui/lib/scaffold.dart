@@ -142,28 +142,30 @@ class PrismScaffold extends StatelessWidget {
       ),
     );
     final foot = this.foot;
-    final content = foot != null
-        ? BottomInsetScope(inset: bottomInset + footInset, child: bodyLayer)
-        : bodyLayer;
+    // Keep the body's parent chain stable: pages add/remove a foot when a
+    // selection starts or ends, and swapping `bodyLayer` for a
+    // `BottomInsetScope` would remount the whole body, losing scroll offsets.
+    final content = BottomInsetScope(
+      inset: bottomInset + (foot == null ? 0 : footInset),
+      child: bodyLayer,
+    );
     if (!isCompact) {
       return _ScaffoldFrame(
         bar: bar,
         resizeToAvoidBottomInset: resizeToAvoidBottomInset,
         backgroundColor: backgroundColor,
         body: _BodyScope(
-          child: foot == null
-              ? content
-              : Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    content,
-                    if (!footHidden)
-                      Align(
-                        alignment: Alignment.bottomCenter,
-                        child: BarItemPresence.foot(child: foot),
-                      ),
-                  ],
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              content,
+              if (foot != null && !footHidden)
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: BarItemPresence.foot(child: foot),
                 ),
+            ],
+          ),
         ),
       );
     }

@@ -46,6 +46,8 @@ class BangumiApi {
 
   JsonHttp _http;
   final Map<String, (DateTime, List<AnimeRef>)> _searchCache = {};
+  // 今日新番：按星期几缓存，避免首页每次重建都打接口。
+  (int, DateTime, List<AnimeRef>)? _calendarCache;
   String? _token;
 
   /// 代理变化后重建 HTTP 客户端，否则旧 client 仍然走旧代理。
@@ -53,6 +55,7 @@ class BangumiApi {
     _http.close();
     _http = JsonHttp();
     _searchCache.clear();
+    _calendarCache = null;
   }
 
   void setToken(String? token) => _token = token;
@@ -101,6 +104,54 @@ class BangumiApi {
         .toList();
     _searchCache[cacheKey] = (DateTime.now(), result);
     return result;
+  }
+
+  /// 今日新番：从 Bangumi 官方 `/calendar` 取当天的动画条目，按评分从高到低。
+  /// 只用于首页展示；接口失败时由调用方直接隐藏这个区块。
+  Future<List<AnimeRef>> getCalendar({int? weekday}) async {
+    final day = (weekday ?? DateTime.now().weekday).clamp(1, 7);
+    final cached = _calendarCache;
+    if (cached != null &&
+        cached.$1 == day &&
+        DateTime.now().difference(cached.$2) < const Duration(minutes: 10)) {
+      return cached.$3;
+    }
+    final data = await _http.getJson(
+      Uri.parse('$kBangumiApiBase/calendar'),
+      headers: _authHeaders,
+    );
+    final days = data is List ? data : const [];
+    final result = <AnimeRef>[];
+    var matchedDay = false;
+    for (final raw in days) {
+      if (raw is! Map) continue;
+      final info = raw['weekday'];
+      final id = info is Map ? (info['id'] as num?)?.toInt() : null;
+      if (id != day) continue;
+      matchedDay = true;
+      for (final item in (raw['items'] as List?) ?? const []) {
+        if (item is! Map<String, dynamic>) continue;
+        final ref = _calendarItemToRef(item);
+        if (ref != null) result.add(ref);
+      }
+    }
+    // 接口结构若发生变化、没有匹配到星期，就退回全部条目，至少别让首页空着。
+    if (!matchedDay) {
+      for (final raw in days) {
+        if (raw is! Map) continue;
+        for (final item in (raw['items'] as List?) ?? const []) {
+          if (item is! Map<String, dynamic>) continue;
+          final ref = _calendarItemToRef(item);
+          if (ref != null) result.add(ref);
+        }
+      }
+    }
+    result.sort(
+      (a, b) => (b.bangumiScore ?? 0).compareTo(a.bangumiScore ?? 0),
+    );
+    final top = result.take(20).toList();
+    _calendarCache = (day, DateTime.now(), top);
+    return top;
   }
 
   Future<AnimeRef?> getSubject(int id) async {
@@ -373,6 +424,40 @@ class BangumiApi {
       await Future<void>.delayed(const Duration(milliseconds: 120));
     }
     return all;
+  }
+
+  /// `/calendar` 的条目结构和 `/v0/subjects` 略有不同：评分在 `rating.score` 下。
+  AnimeRef? _calendarItemToRef(Map<String, dynamic> json) {
+    final id = (json['id'] as num?)?.toInt();
+    if (id == null) return null;
+    String? cover;
+    final images = json['images'];
+    if (images is Map) {
+      for (final key in ['large', 'common', 'medium', 'grid', 'small']) {
+        final value = images[key];
+        if (value is String && value.isNotEmpty) {
+          cover = value;
+          break;
+        }
+      }
+    }
+    final rating = json['rating'];
+    final score = rating is Map ? (rating['score'] as num?)?.toDouble() : null;
+    return AnimeRef(
+      bangumiId: id,
+      title: json['name'] as String? ?? '未知条目',
+      titleCn: json['name_cn'] as String?,
+      coverUrl: cover,
+      bangumiScore: score,
+      eps: (json['eps'] as num?)?.toInt(),
+      date: json['air_date'] as String?,
+      url: 'https://bgm.tv/subject/$id',
+      source: 'bangumi',
+      aliases: [
+        if (json['name'] is String) json['name'] as String,
+        if (json['name_cn'] is String) json['name_cn'] as String,
+      ],
+    );
   }
 
   AnimeRef? _subjectToRef(Map<String, dynamic> json) {

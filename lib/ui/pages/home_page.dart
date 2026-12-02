@@ -19,6 +19,7 @@ import '../glyphs.dart';
 import '../widgets/poster_card.dart';
 import 'all_items_page.dart';
 import 'bangumi/bangumi_home_page.dart';
+import 'bangumi/subject_detail_page.dart';
 import 'editor_page.dart';
 import 'library_page.dart';
 import 'stats_page.dart';
@@ -103,13 +104,14 @@ class _HomeTabState extends State<HomeTab> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (showGuide)
-                      _OnboardingCard(
-                        app: app,
-                        onOpenSettings: widget.onOpenSettings,
-                        onDismiss: app.dismissHomeGuide,
-                      )
-                    else if (latest != null)
+                    // 「我的谱」放在最上面：首页第一眼应该是谱，而不是引导或统计。
+                    _BoardHeader(
+                      app: app,
+                      shown: visibleBoards.length,
+                      wide: wide,
+                    ),
+                    if (latest != null) ...[
+                      const SizedBox(height: 10),
                       _ContinueCard(
                         board: latest,
                         onOpen: () => BaseNavigator.push<void>(
@@ -117,12 +119,7 @@ class _HomeTabState extends State<HomeTab> {
                           EditorPage(board: latest),
                         ),
                       ),
-                    const SizedBox(height: 18),
-                    _BoardHeader(
-                      app: app,
-                      shown: visibleBoards.length,
-                      wide: wide,
-                    ),
+                    ],
                     if (app.boards.length > 3) ...[
                       const SizedBox(height: 8),
                       SearchField(
@@ -189,6 +186,16 @@ class _HomeTabState extends State<HomeTab> {
                             ),
                         ],
                       ),
+                    if (showGuide) ...[
+                      const SizedBox(height: 16),
+                      _OnboardingCard(
+                        app: app,
+                        onOpenSettings: widget.onOpenSettings,
+                        onDismiss: app.dismissHomeGuide,
+                      ),
+                    ],
+                    const SizedBox(height: 26),
+                    const _SeasonStrip(),
                     const SizedBox(height: 28),
                     Text(
                       '统计与工具',
@@ -932,6 +939,136 @@ class _CoverThumbState extends State<_CoverThumb> {
               errorWidget: (_, _, _) => placeholder,
             )
           : placeholder,
+    );
+  }
+}
+
+/// 首页的番剧封面区：从 Bangumi `/calendar` 取今日新番，按评分排序。
+/// 加载失败或没有数据时整块隐藏，不给首页增加错误噪声。
+class _SeasonStrip extends StatefulWidget {
+  const _SeasonStrip();
+
+  @override
+  State<_SeasonStrip> createState() => _SeasonStripState();
+}
+
+class _SeasonStripState extends State<_SeasonStrip> {
+  List<AnimeRef> _items = const [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final app = context.read<AppState>();
+    try {
+      final items = await app.bangumi.getCalendar();
+      if (!mounted) return;
+      setState(() {
+        _items = items;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading || _items.isEmpty) return const SizedBox.shrink();
+    final scheme = context.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              '今日新番',
+              style: AppTextStyle.title3.of(context, emphasized: true),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Bangumi · 按评分',
+              style: AppTextStyle.caption1.of(context).copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 190,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _items.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, index) => _SeasonCard(ref: _items[index]),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SeasonCard extends StatelessWidget {
+  const _SeasonCard({required this.ref});
+
+  final AnimeRef ref;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    final score = ref.bangumiScore;
+    final subjectId = ref.bangumiId;
+    return SizedBox(
+      width: 92,
+      child: PressRegion(
+        onTap: subjectId == null
+            ? null
+            : () => BaseNavigator.push<void>(
+                context,
+                SubjectDetailPage(
+                  subjectId: subjectId,
+                  initialTitle: ref.displayTitle,
+                ),
+              ),
+        shape: AppShape.md,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: SizedBox(
+                width: 92,
+                height: 130,
+                child: _CoverThumb(ref: ref),
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              ref.displayTitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyle.caption2
+                  .of(context)
+                  .copyWith(height: 1.25, color: scheme.onSurface),
+            ),
+            if (score != null && score > 0) ...[
+              const SizedBox(height: 2),
+              Text(
+                '${score.toStringAsFixed(1)} 分',
+                style: AppTextStyle.caption2
+                    .of(context)
+                    .copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

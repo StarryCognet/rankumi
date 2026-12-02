@@ -32,6 +32,8 @@ class _TierViewState extends State<TierView> {
   final _collapsed = <String>{};
   final _expandedGroups = <String>{};
   bool _onlyUnassigned = false;
+  bool _selecting = false;
+  final _selected = <String>{};
   late final _autoScroll = DragAutoScroller(
     controller: _scrollController,
     viewportKey: _viewportKey,
@@ -50,6 +52,48 @@ class _TierViewState extends State<TierView> {
     });
   }
 
+  void _toggleSelecting() {
+    setState(() {
+      _selecting = !_selecting;
+      if (!_selecting) _selected.clear();
+    });
+  }
+
+  void _toggleItem(String key) {
+    setState(() {
+      if (!_selected.remove(key)) _selected.add(key);
+    });
+  }
+
+  void _selectAll() {
+    setState(() {
+      final items = _onlyUnassigned
+          ? widget.controller.board.items.where((item) => item.tierId == null)
+          : widget.controller.board.items;
+      _selected
+        ..clear()
+        ..addAll(items.map((item) => item.ref.key));
+    });
+  }
+
+  void _selectUnassigned() {
+    setState(() {
+      _selected
+        ..clear()
+        ..addAll(
+          widget.controller.board.items
+              .where((item) => item.tierId == null)
+              .map((item) => item.ref.key),
+        );
+    });
+  }
+
+  void _moveSelected(String? tierId) {
+    if (_selected.isEmpty) return;
+    widget.controller.moveItemsToTier(_selected, tierId);
+    setState(_selected.clear);
+  }
+
   @override
   Widget build(BuildContext context) {
     final board = widget.controller.board;
@@ -62,11 +106,16 @@ class _TierViewState extends State<TierView> {
               ? 24
               : (board.items.length > 150 ? 48 : 1 << 30));
     final limited = cap < (1 << 30);
-    return ListView(
+    final content = ListView(
       key: _viewportKey,
       controller: _scrollController,
       scrollCacheExtent: const ScrollCacheExtent.pixels(600),
-      padding: EdgeInsets.fromLTRB(14, 4, 14, context.bottomInset + 24),
+      padding: EdgeInsets.fromLTRB(
+        14,
+        4,
+        14,
+        context.bottomInset + (_selecting ? 148 : 24),
+      ),
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
@@ -81,6 +130,23 @@ class _TierViewState extends State<TierView> {
                 onPressed: () =>
                     setState(() => _onlyUnassigned = !_onlyUnassigned),
               ),
+              Chip(
+                label: _selecting ? '退出多选' : '多选',
+                selected: _selecting,
+                onPressed: _toggleSelecting,
+              ),
+              if (_selecting) ...[
+                TextButton(onPressed: _selectAll, child: const Text('全选')),
+                TextButton(
+                  onPressed: _selectUnassigned,
+                  child: const Text('全选未分级'),
+                ),
+                if (_selected.isNotEmpty)
+                  TextButton(
+                    onPressed: () => setState(_selected.clear),
+                    child: const Text('清空选择'),
+                  ),
+              ],
               TextButton(
                 onPressed: () => setState(_collapsed.clear),
                 child: const Text('全部展开'),
@@ -124,6 +190,9 @@ class _TierViewState extends State<TierView> {
           expanded: _expandedGroups.contains(_unassignedKey),
           onShowMore: () =>
               setState(() => _expandedGroups.add(_unassignedKey)),
+          selecting: _selecting,
+          selectedKeys: _selected,
+          onSelect: _toggleItem,
         ),
         if (!_onlyUnassigned)
           for (final tier in board.tiers)
@@ -141,6 +210,9 @@ class _TierViewState extends State<TierView> {
               expanded: _expandedGroups.contains(tier.id),
               onShowMore: () =>
                   setState(() => _expandedGroups.add(tier.id)),
+              selecting: _selecting,
+              selectedKeys: _selected,
+              onSelect: _toggleItem,
             ),
         Padding(
           padding: const EdgeInsets.only(top: 6, left: 4),
@@ -162,6 +234,88 @@ class _TierViewState extends State<TierView> {
           ),
         ),
       ],
+    );
+    if (!_selecting) return content;
+    return Stack(
+      children: [
+        content,
+        Positioned(
+          left: 12,
+          right: 12,
+          bottom: 10 + context.bottomInset,
+          child: _selectionBar(context),
+        ),
+      ],
+    );
+  }
+
+  /// 多选时的底部操作条：选好一批番，点目标档位一次性移过去。
+  Widget _selectionBar(BuildContext context) {
+    final scheme = context.colorScheme;
+    final board = widget.controller.board;
+    final targets = <(String?, String)>[
+      (null, '未分级'),
+      for (final tier in board.tiers) (tier.id, tier.name),
+    ];
+    return Surface(
+      color: SurfaceLevel.floatingOf(scheme).colorOf(scheme),
+      shape: AppShape.xl,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  _selected.isEmpty ? '点卡片选择番剧' : '已选 ${_selected.length} 部',
+                  style: AppTextStyle.subheadline.of(
+                    context,
+                    emphasized: true,
+                  ),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: _toggleSelecting,
+                  child: const Text('退出多选'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Row(
+              children: [
+                Text(
+                  '移到',
+                  style: AppTextStyle.caption1.of(context).copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final target in targets)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: Chip(
+                              label: target.$2,
+                              onPressed: _selected.isEmpty
+                                  ? null
+                                  : () => _moveSelected(target.$1),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -246,6 +400,9 @@ class _TierRow extends StatelessWidget {
     required this.maxCards,
     required this.expanded,
     required this.onShowMore,
+    required this.selecting,
+    required this.selectedKeys,
+    required this.onSelect,
   });
 
   final BoardController controller;
@@ -260,6 +417,9 @@ class _TierRow extends StatelessWidget {
   final int maxCards;
   final bool expanded;
   final VoidCallback onShowMore;
+  final bool selecting;
+  final Set<String> selectedKeys;
+  final void Function(String key) onSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -427,6 +587,13 @@ class _TierRow extends StatelessWidget {
                                           tierId: tier?.id,
                                           index: i,
                                           width: cardWidth,
+                                          selecting: selecting,
+                                          selected: selectedKeys.contains(
+                                            visibleItems[i].ref.key,
+                                          ),
+                                          onToggle: () => onSelect(
+                                            visibleItems[i].ref.key,
+                                          ),
                                         ),
                                     ],
                                   ),
@@ -485,6 +652,9 @@ class _TierCard extends StatelessWidget {
     required this.tierId,
     required this.index,
     required this.width,
+    required this.selecting,
+    required this.selected,
+    required this.onToggle,
   });
 
   final BoardController controller;
@@ -493,15 +663,70 @@ class _TierCard extends StatelessWidget {
   final String? tierId;
   final int index;
   final double width;
+  final bool selecting;
+  final bool selected;
+  final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
     final card = PosterCard(
       ref: item.ref,
       width: width,
       rate: item.effectiveRate == 0 ? null : item.effectiveRate,
-      onTap: () => showItemSheet(context, controller, item),
+      onTap: selecting
+          ? onToggle
+          : () => showItemSheet(context, controller, item),
     );
+    // 多选时不再挂拖拽，点击只切换选中，避免误触把卡片拖走。
+    if (selecting) {
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          card,
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: width * 1.42,
+            child: IgnorePointer(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? scheme.primary.withValues(alpha: 0.18)
+                      : const Color(0x00000000),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: selected ? scheme.primary : const Color(0x00000000),
+                    width: 2,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (selected)
+            Positioned(
+              top: 5,
+              right: 5,
+              child: Container(
+                width: 22,
+                height: 22,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: scheme.primary,
+                  shape: BoxShape.circle,
+                ),
+                child: GlyphIcon(
+                  Glyphs.check,
+                  size: 14,
+                  color: scheme.onPrimary,
+                ),
+              ),
+            ),
+        ],
+      );
+    }
     final dragged = _draggable(context, card);
     return DragTarget<String>(
       onWillAcceptWithDetails: (details) => details.data != item.ref.key,
