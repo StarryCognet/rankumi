@@ -15,9 +15,16 @@ import '../widgets/poster_card.dart';
 
 /// 数字榜：一条 1→N 的有序列表，拖动即换名次。
 class RankView extends StatelessWidget {
-  const RankView({super.key, required this.controller});
+  const RankView({
+    super.key,
+    required this.controller,
+    this.coverScale = 1.0,
+  });
 
   final BoardController controller;
+
+  /// 封面缩放：1.0 为默认大小，范围 0.6–1.6。
+  final double coverScale;
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +63,7 @@ class RankView extends StatelessWidget {
                       ),
                 ),
               ),
-              _Thumb(ref: item.ref),
+              _Thumb(ref: item.ref, scale: coverScale.clamp(0.6, 1.6)),
             ],
           ),
           title: Text(
@@ -127,19 +134,22 @@ class RankView extends StatelessWidget {
 }
 
 class _Thumb extends StatelessWidget {
-  const _Thumb({required this.ref});
+  const _Thumb({required this.ref, required this.scale});
 
   final AnimeRef ref;
+  final double scale;
 
   @override
   Widget build(BuildContext context) {
     final url = ref.coverUrl;
-    final cacheWidth = coverMemCacheWidth(context, 40);
+    final width = 40 * scale;
+    final height = 56 * scale;
+    final cacheWidth = coverMemCacheWidth(context, width);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(7),
+      borderRadius: BorderRadius.circular(7 * scale),
       child: SizedBox(
-        width: 40,
-        height: 56,
+        width: width,
+        height: height,
         child: url == null || url.isEmpty
             ? CoverPlaceholder(title: ref.displayTitle)
             : CachedNetworkImage(

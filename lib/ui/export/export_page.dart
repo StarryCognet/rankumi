@@ -316,27 +316,32 @@ class _ExportPageState extends State<ExportPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SegmentedControl<int>(
-                segments: const [(1080, '1080 宽'), (1440, '1440 宽')],
+                segments: const [
+                  (720, '720'),
+                  (1080, '1080'),
+                  (1440, '1440'),
+                  (2160, '2160'),
+                ],
                 value: style.width,
                 onChanged: (value) => _updateStyle((s) => s.width = value),
               ),
               const SizedBox(height: 6),
               Row(
                 children: [
-                  const Text('列数'),
+                  const SizedBox(width: 64, child: Text('列数')),
                   Expanded(
                     child: Slider(
                       value: style.columns.toDouble(),
                       min: 2,
-                      max: 6,
-                      divisions: 4,
+                      max: 8,
+                      divisions: 6,
                       label: '${style.columns} 列',
                       onChanged: (value) =>
                           _updateStyle((s) => s.columns = value.round()),
                     ),
                   ),
                   SizedBox(
-                    width: 16,
+                    width: 20,
                     child: Text('${style.columns}', textAlign: TextAlign.right),
                   ),
                 ],
@@ -352,13 +357,66 @@ class _ExportPageState extends State<ExportPage> {
         const SizedBox(height: 12),
         _panel(
           context,
+          title: '卡片',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _styleSlider(
+                context,
+                '间距',
+                style.gapScale,
+                min: 0.5,
+                max: 2.0,
+                display: '${style.gapScale.toStringAsFixed(1)}×',
+                onChanged: (value) => _updateStyle((s) => s.gapScale = value),
+              ),
+              _styleSlider(
+                context,
+                '圆角',
+                style.radius,
+                min: 0,
+                max: 28,
+                display: '${style.radius.round()}',
+                onChanged: (value) => _updateStyle((s) => s.radius = value),
+              ),
+              _styleSlider(
+                context,
+                '封面比例',
+                style.coverRatio,
+                min: 1.2,
+                max: 1.6,
+                display: style.coverRatio.toStringAsFixed(2),
+                onChanged: (value) =>
+                    _updateStyle((s) => s.coverRatio = value),
+              ),
+              _switchRow(
+                '显示标题',
+                style.showTitle,
+                (value) => _updateStyle((s) => s.showTitle = value),
+              ),
+              _switchRow(
+                '显示短评',
+                style.showNote,
+                (value) => _updateStyle((s) => s.showNote = value),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        _panel(
+          context,
           title: '内容',
           child: Column(
             children: [
               _switchRow(
-                '显示评分',
+                '个人评分角标',
                 style.showScore,
                 (value) => _updateStyle((s) => s.showScore = value),
+              ),
+              _switchRow(
+                '来源评分',
+                style.showSource,
+                (value) => _updateStyle((s) => s.showSource = value),
               ),
               _switchRow(
                 '显示名次',
@@ -481,6 +539,40 @@ class _ExportPageState extends State<ExportPage> {
                 ),
               ],
             ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _styleSlider(
+    BuildContext context,
+    String title,
+    double value, {
+    required double min,
+    required double max,
+    required String display,
+    required ValueChanged<double> onChanged,
+  }) {
+    return Row(
+      children: [
+        SizedBox(width: 64, child: Text(title)),
+        Expanded(
+          child: Slider(
+            value: value.clamp(min, max),
+            min: min,
+            max: max,
+            onChanged: onChanged,
+          ),
+        ),
+        SizedBox(
+          width: 42,
+          child: Text(
+            display,
+            textAlign: TextAlign.right,
+            style: AppTextStyle.caption2
+                .of(context)
+                .copyWith(color: context.colorScheme.onSurfaceVariant),
           ),
         ),
       ],

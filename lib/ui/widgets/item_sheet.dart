@@ -12,6 +12,7 @@ import '../../data/models/board.dart';
 import '../../state/board_controller.dart';
 import '../dialogs.dart';
 import '../glyphs.dart';
+import '../pages/bangumi/subject_detail_page.dart';
 import 'poster_card.dart';
 
 /// 条目详情弹层：改分、移除、打开来源。
@@ -233,6 +234,24 @@ Future<void> showItemSheet(
                 const SizedBox(height: 18),
                 generateSection(
                   items: [
+                    if (current.ref.bangumiId != null)
+                      DecorationListItem(
+                        leading: const GlyphIcon(AppGlyphs.info),
+                        title: const Text('查看 Bangumi 详情'),
+                        subtitle: const Text('简介、评分分布、关联条目与短评'),
+                        onPressed: () {
+                          Navigator.of(sheetContext).pop();
+                          BaseNavigator.push<void>(
+                            context,
+                            SubjectDetailPage(
+                              subjectId: current.ref.bangumiId!,
+                              initialTitle: current.ref.displayTitle,
+                              boardController: controller,
+                              boardItemKey: current.ref.key,
+                            ),
+                          );
+                        },
+                      ),
                     if (current.ref.url != null)
                       DecorationListItem(
                         leading: const GlyphIcon(AppGlyphs.link),

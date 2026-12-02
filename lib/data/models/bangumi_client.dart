@@ -126,6 +126,7 @@ class BangumiSubjectDetail {
     this.score,
     this.rank,
     this.ratingTotal = 0,
+    this.ratingCounts = const {},
     this.eps,
     this.images = const {},
     this.tags = const [],
@@ -141,6 +142,9 @@ class BangumiSubjectDetail {
   final double? score;
   final int? rank;
   final int ratingTotal;
+
+  /// 1–10 分各自的评分人数。
+  final Map<int, int> ratingCounts;
   final int? eps;
   final Map<String, String> images;
   final List<BangumiSubjectTag> tags;
@@ -213,4 +217,62 @@ class BangumiStaff {
   final String name;
   final String relation;
   final String image;
+}
+
+/// 关联条目：续集、前传、角色出演等。
+class BangumiRelation {
+  const BangumiRelation({
+    required this.id,
+    required this.name,
+    this.nameCn = '',
+    this.relation = '',
+    this.coverUrl = '',
+  });
+
+  final int id;
+  final String name;
+  final String nameCn;
+  final String relation;
+  final String coverUrl;
+
+  String get displayTitle => nameCn.trim().isEmpty ? name : nameCn;
+}
+
+/// Bangumi 条目短评。
+class BangumiComment {
+  const BangumiComment({
+    required this.username,
+    required this.nickname,
+    this.avatar = '',
+    this.rate = 0,
+    this.comment = '',
+    this.date = '',
+  });
+
+  final String username;
+  final String nickname;
+  final String avatar;
+  final int rate;
+  final String comment;
+  final String date;
+
+  String get displayName => nickname.trim().isEmpty ? username : nickname;
+}
+
+/// 当前账号对某个条目的收藏状态（`/v0/users/-/collections/{id}`）。
+class BangumiMyCollection {
+  const BangumiMyCollection({
+    this.type = 0,
+    this.rate = 0,
+    this.comment = '',
+    this.epStatus = 0,
+    this.isPrivate = false,
+  });
+
+  /// 1 想看、2 看过、3 在看、4 搁置、5 抛弃；0 表示未收藏。
+  final int type;
+  final int rate;
+  final String comment;
+  final int epStatus;
+  final bool isPrivate;
 }

@@ -58,6 +58,9 @@ class AppState extends ChangeNotifier {
   String proxyRules = '';
   bool homeGuideDismissed = false;
   bool performanceMode = false;
+
+  /// 排序视图封面缩放：0.6–1.6，1.0 为默认。
+  double coverScale = 1.0;
   String appVersion = kAppVersion;
   DateTime? lastUpdateCheck;
   String? dismissedUpdateVersion;
@@ -104,6 +107,13 @@ class AppState extends ChangeNotifier {
         await settings.get(SettingsRepository.homeGuideDismissed) == 'true';
     performanceMode =
         await settings.get(SettingsRepository.performanceMode) == 'true';
+    coverScale =
+        (double.tryParse(
+              await settings.get(SettingsRepository.coverScale) ?? '',
+            ) ??
+            1.0)
+            .clamp(0.6, 1.6)
+            .toDouble();
     _applyImageCacheLimits();
     proxyRules = await settings.get(SettingsRepository.proxyRules) ?? '';
     if (proxyRules.trim().isNotEmpty) {
@@ -366,6 +376,7 @@ class AppState extends ChangeNotifier {
         'themeSeed': themeSeed,
         'username': username ?? '',
         'proxyRules': proxyRules,
+        'coverScale': coverScale,
       },
     });
   }
@@ -391,11 +402,13 @@ class AppState extends ChangeNotifier {
         final seed = settingsMap['themeSeed'];
         final name = settingsMap['username'];
         final proxy = settingsMap['proxyRules'];
+        final cover = settingsMap['coverScale'];
         if (mode is String && mode.isNotEmpty) await setThemeMode(mode);
         if (style is String && style.isNotEmpty) await setThemeStyle(style);
         if (seed is num) await setThemeSeed(seed.toInt());
         if (name is String && name.isNotEmpty) await setUsername(name);
         if (proxy is String) await setProxyRules(proxy);
+        if (cover is num) await setCoverScale(cover.toDouble());
       }
       return imported;
     }
@@ -425,6 +438,14 @@ class AppState extends ChangeNotifier {
     if (homeGuideDismissed) return;
     homeGuideDismissed = true;
     await settings.set(SettingsRepository.homeGuideDismissed, 'true');
+    notifyListeners();
+  }
+
+  Future<void> setCoverScale(double value) async {
+    final next = value.clamp(0.6, 1.6).toDouble();
+    if (coverScale == next) return;
+    coverScale = next;
+    await settings.set(SettingsRepository.coverScale, '$next');
     notifyListeners();
   }
 

@@ -1,9 +1,9 @@
 # Rankumi · 番谱 — 交接说明
 
-> 更新时间：2026-12-02（第八至十轮，v0.5.1 发布）
+> 更新时间：2026-12-02（第八至十二轮，v0.6.0 发布）
 > 路径：`E:\DSHub\Rankumi`
 > 仓库：`https://github.com/StarryCognet/rankumi`（公开，`main` 分支）
-> 当前状态：**v0.5.1 已发布**；第八轮修复首页重点、选番列表滚动、分级多选批量移档，第九轮补标题栏品牌图标与滚动时栏背景，第十轮把设置页拆成入口页 + 二级页并补齐回归测试。第五轮补齐大谱操作与数据安全：批量整理工作台、短评、档位预设、多模式与 Top N 导出、回收站、全量备份恢复、应用内代理与连接诊断、数据洞察、B 站番剧详情、首页 JSON 导入与谱搜索、随机抽番。第六轮按同类产品对照重构布局：首页内容优先（新手引导只在首次出现）、谱卡封面拼贴与宽屏多列、分级/评分档位折叠、选番自动加载与筛选收口、导航改名「我的」、全局搜索 `Ctrl/⌘+K`、全部番剧聚合页、700–919px 图标侧栏。第七轮性能：封面 URL 按宽度缩图（Bangumi `/r/`、B 站 `@Ww.webp`）、性能模式（关动画/48MB ImageCache/1.2s 自动保存/减半撤销栈）、分级评分分组限量 + 显示全部、首页封面懒加载、搜索去抖。`flutter analyze` 无 error/warning；`flutter test` 55/55。
+> 当前状态：**v0.6.0 已发布**。第八轮修复首页重点、选番列表滚动、分级多选批量移档，第九轮补标题栏品牌图标与滚动时栏背景，第十轮把设置页拆成入口页 + 二级页并补齐回归测试，第十一轮加排序视图封面无极缩放与更细的导出样式，第十二轮补首页高分条与番剧详情（评分分布、关联条目、短评、谱内/Bangumi 评分）。第五轮补齐大谱操作与数据安全：批量整理工作台、短评、档位预设、多模式与 Top N 导出、回收站、全量备份恢复、应用内代理与连接诊断、数据洞察、B 站番剧详情、首页 JSON 导入与谱搜索、随机抽番。第六轮按同类产品对照重构布局：首页内容优先（新手引导只在首次出现）、谱卡封面拼贴与宽屏多列、分级/评分档位折叠、选番自动加载与筛选收口、导航改名「我的」、全局搜索 `Ctrl/⌘+K`、全部番剧聚合页、700–919px 图标侧栏。第七轮性能：封面 URL 按宽度缩图（Bangumi `/r/`、B 站 `@Ww.webp`）、性能模式（关动画/48MB ImageCache/1.2s 自动保存/减半撤销栈）、分级评分分组限量 + 显示全部、首页封面懒加载、搜索去抖。`flutter analyze` 无 error/warning；`flutter test` 60/60。
 
 ## 1. 产品与命名
 
@@ -198,6 +198,10 @@ test/
 50. **标题栏滚动背景**：vendor `PrismScaffold` 的 `AppBar` 浮在 body 上且自身透明，内容滚到下面时标题看不清。现在页面栏用 `SurfaceLevel.page` 铺底，弹层（`ScaffoldSurface.isModal`）仍保持透明；状态栏图标亮度跟随栏底色。`PATCHES.md` 已记录。
 51. **设置页拆分**：`SettingsPage` 变成入口页（账号摘要卡 + 我的内容 + 设置入口 + 关于），具体设置拆到 `lib/ui/pages/settings/` 下的账号、外观、网络、数据、关于五个二级页，统一用 `SettingsScaffold`；性能模式保留在入口页。返回、限宽、错误提示都复用同一套外壳。
 52. **设置页回归测试**：`test/settings_pages_test.dart` 覆盖入口分组和进入外观二级页。注意 sqflite FFI 必须放在 `tester.runAsync` 里初始化，否则 `testWidgets` 的 fake-async 会让 `pumpWidget` 卡死；`PrismApp` 测试也要补 `ViewScope` 和 `RankumiLocalizations`，与生产 `RankumiApp` 一致。
+53. **排序视图封面缩放**：`AppState.coverScale`（0.6–1.6，默认 1.0）持久化到 settings 的 `cover_scale`。编辑器模式切换下方加连续滑块，拖动只重建编辑器，松手写回设置；点百分比恢复 100%。分级 / 数字 / 评分三种视图分别缩放卡片宽度和数字榜缩略图；对决模式暂不缩放（两栏布局由屏幕宽度决定）。
+54. **导出样式扩展**：`BoardStyle` 新增 `showTitle / showSource / showNote / gapScale / radius / coverRatio`，JSON 向后兼容（旧数据没有 `showSource` 时跟随 `showScore`）。`BoardLayoutEngine` 按新字段计算标题、短评、来源评分矩形和卡片高度；`ExportRenderer` 支持自定义圆角、隐藏标题、绘制短评；导出页新增 720/1080/1440/2160 宽度、2–8 列、间距 / 圆角 / 封面比例滑块，以及标题、短评、个人角标、来源评分、名次、水印开关。
+55. **首页高分条**：`getCalendarTopRated()` 合并 `/calendar` 一周条目、按 id 去重后按评分倒序，首页在「今日新番」下方再显示一条「Bangumi 高分」，缓存 10 分钟。
+56. **番剧详情增强**：`getSubjectDetail` 解析 `rating.count` 评分分布；新增 `getRelations`、`getComments`、`getMyCollection`、`updateMyCollection`。详情页增加评分分布条、关联条目横滑、短评列表；从谱内条目打开时可直接改谱内评分；个人令牌登录后可直接改 Bangumi 收藏状态和 1–10 评分（cookie 登录无法调用 v0 写接口，会显示提示）。`item_sheet` 增加「查看 Bangumi 详情」入口。
 
 ## 6. 关键设计约束（别改坏）
 
@@ -291,11 +295,11 @@ test/
 - 设置页在宽屏仍是单列 760；两栏布局、首页左列表+右预览的双栏版留到后续。
 - 对决完成后新增/删除条目不会自动重置 `duel.finished`；暂时不影响数据。
 - `share_plus` 只在移动端暴露分享按钮；Windows 走“另存为”。
-- `test/widget_test.dart` 仍是占位测试；新增 `test/bulk_ops_test.dart`、`test/backup_trash_test.dart`、`test/cover_url_test.dart`、`test/calendar_test.dart`、`test/scaffold_scroll_test.dart`、`test/settings_pages_test.dart`，测试总数 55。
+- `test/widget_test.dart` 仍是占位测试；新增 `test/bulk_ops_test.dart`、`test/backup_trash_test.dart`、`test/cover_url_test.dart`、`test/calendar_test.dart`、`test/scaffold_scroll_test.dart`、`test/settings_pages_test.dart`、`test/subject_detail_api_test.dart`，测试总数 60。
 
 ## 11. 新会话开场提示（直接复制）
 
-> 读 `E:\DSHub\Rankumi\HANDOFF.md`。日常开发用 `bash tool/dev.sh` 热重载；本地版已闭环，UI 全换成 prism_ui，登录是邮箱密码 + 图形验证码（不保存密码、只存 cookie），tests 55/55。第五轮新增批量整理、短评、档位预设、多模式导出、回收站/全量备份、应用内代理与诊断、数据洞察、B 站详情；第六轮重构 UI 布局：首页内容优先、谱卡封面拼贴/宽屏多列、档位折叠、选番收敛、导航「我的」、全局搜索、全部番剧、图标侧栏；第七轮性能：封面 URL 缩图、性能模式、分组限量、首页封面懒加载、搜索去抖。先按第 7 节验收，再验证真实账号登录/私有收藏/封面。注意第 3 节的代理、`unset CL`、junction 和 prism vendor 补丁。
+> 读 `E:\DSHub\Rankumi\HANDOFF.md`。日常开发用 `bash tool/dev.sh` 热重载；本地版已闭环，UI 全换成 prism_ui，登录是邮箱密码 + 图形验证码（不保存密码、只存 cookie），tests 60/60。第五轮新增批量整理、短评、档位预设、多模式导出、回收站/全量备份、应用内代理与诊断、数据洞察、B 站详情；第六轮重构 UI 布局：首页内容优先、谱卡封面拼贴/宽屏多列、档位折叠、选番收敛、导航「我的」、全局搜索、全部番剧、图标侧栏；第七轮性能：封面 URL 缩图、性能模式、分组限量、首页封面懒加载、搜索去抖。先按第 7 节验收，再验证真实账号登录/私有收藏/封面。注意第 3 节的代理、`unset CL`、junction 和 prism vendor 补丁。
 
 ## 12. 发布流程（确认满意后执行）
 

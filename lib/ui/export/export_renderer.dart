@@ -205,9 +205,10 @@ class ExportRenderer {
   ) {
     final dark = board.style.dark;
     final item = board.itemByKey(card.key);
+    final radius = board.style.radius.clamp(0, 32) * scale;
     final rrect = RRect.fromRectAndRadius(
       card.coverRect,
-      Radius.circular(10 * scale),
+      Radius.circular(radius),
     );
 
     canvas.save();
@@ -304,18 +305,35 @@ class ExportRenderer {
 
     if (item == null) return;
 
-    _text(
-      canvas,
-      item.ref.displayTitle,
-      card.titleRect,
-      fontSize: 15.5 * scale,
-      weight: FontWeight.w600,
-      color: dark ? _textLight : _textDark,
-      align: TextAlign.left,
-      alignTop: true,
-      maxLines: 2,
-      ellipsis: true,
-    );
+    if (board.style.showTitle) {
+      _text(
+        canvas,
+        item.ref.displayTitle,
+        card.titleRect,
+        fontSize: 15.5 * scale,
+        weight: FontWeight.w600,
+        color: dark ? _textLight : _textDark,
+        align: TextAlign.left,
+        alignTop: true,
+        maxLines: 2,
+        ellipsis: true,
+      );
+    }
+
+    final note = item.note?.trim();
+    if (card.noteRect != null && note != null && note.isNotEmpty) {
+      _text(
+        canvas,
+        note,
+        card.noteRect!,
+        fontSize: 12 * scale,
+        color: dark ? _textMuted : const Color(0x99000000),
+        align: TextAlign.left,
+        alignTop: true,
+        maxLines: 1,
+        ellipsis: true,
+      );
+    }
 
     if (card.scoreRect != null) {
       final bangumi = item.ref.bangumiScore;

@@ -16,9 +16,16 @@ import '../widgets/poster_card.dart';
 
 /// 分级板：档位可增删改色，卡片可跨档拖拽。
 class TierView extends StatefulWidget {
-  const TierView({super.key, required this.controller});
+  const TierView({
+    super.key,
+    required this.controller,
+    this.coverScale = 1.0,
+  });
 
   final BoardController controller;
+
+  /// 封面缩放：1.0 为默认大小，范围 0.6–1.6。
+  final double coverScale;
 
   @override
   State<TierView> createState() => _TierViewState();
@@ -106,6 +113,8 @@ class _TierViewState extends State<TierView> {
               ? 24
               : (board.items.length > 150 ? 48 : 1 << 30));
     final limited = cap < (1 << 30);
+    final scale = widget.coverScale.clamp(0.6, 1.6);
+    final cardWidth = (compact ? 72.0 : 104.0) * scale;
     final content = ListView(
       key: _viewportKey,
       controller: _scrollController,
@@ -182,7 +191,7 @@ class _TierViewState extends State<TierView> {
           tier: null,
           label: '未分级',
           colorValue: 0xFF495057,
-          cardWidth: compact ? 72 : 104,
+          cardWidth: cardWidth,
           labelWidth: compact ? 58 : 74,
           collapsed: _collapsed.contains(_unassignedKey),
           onToggle: () => _toggleCollapsed(_unassignedKey),
@@ -202,7 +211,7 @@ class _TierViewState extends State<TierView> {
               tier: tier,
               label: tier.name,
               colorValue: tier.colorValue,
-              cardWidth: compact ? 72 : 104,
+              cardWidth: cardWidth,
               labelWidth: compact ? 58 : 74,
               collapsed: _collapsed.contains(tier.id),
               onToggle: () => _toggleCollapsed(tier.id),

@@ -46,8 +46,12 @@ class BangumiApi {
 
   JsonHttp _http;
   final Map<String, (DateTime, List<AnimeRef>)> _searchCache = {};
+  // `/calendar` 原始响应：今日新番和高分条共用，避免首页打两次接口。
+  (DateTime, List<dynamic>)? _calendarRawCache;
   // 今日新番：按星期几缓存，避免首页每次重建都打接口。
   (int, DateTime, List<AnimeRef>)? _calendarCache;
+  // 本周高分：从同一份日历里合并去重后按评分排序。
+  (DateTime, List<AnimeRef>)? _topRatedCache;
   String? _token;
 
   /// 代理变化后重建 HTTP 客户端，否则旧 client 仍然走旧代理。
@@ -55,7 +59,25 @@ class BangumiApi {
     _http.close();
     _http = JsonHttp();
     _searchCache.clear();
+    _calendarRawCache = null;
     _calendarCache = null;
+    _topRatedCache = null;
+  }
+
+  Future<List<dynamic>> _calendarDays() async {
+    final cached = _calendarRawCache;
+    if (cached != null &&
+        DateTime.now().difference(cached.$1) <
+            const Duration(minutes: 10)) {
+      return cached.$2;
+    }
+    final data = await _http.getJson(
+      Uri.parse('$kBangumiApiBase/calendar'),
+      headers: _authHeaders,
+    );
+    final days = data is List ? data : const <dynamic>[];
+    _calendarRawCache = (DateTime.now(), days);
+    return days;
   }
 
   void setToken(String? token) => _token = token;
@@ -116,11 +138,7 @@ class BangumiApi {
         DateTime.now().difference(cached.$2) < const Duration(minutes: 10)) {
       return cached.$3;
     }
-    final data = await _http.getJson(
-      Uri.parse('$kBangumiApiBase/calendar'),
-      headers: _authHeaders,
-    );
-    final days = data is List ? data : const [];
+    final days = await _calendarDays();
     final result = <AnimeRef>[];
     var matchedDay = false;
     for (final raw in days) {
@@ -151,6 +169,34 @@ class BangumiApi {
     );
     final top = result.take(20).toList();
     _calendarCache = (day, DateTime.now(), top);
+    return top;
+  }
+
+  /// 本周高分：合并 `/calendar` 一周的条目，去重后按 Bangumi 评分倒序。
+  Future<List<AnimeRef>> getCalendarTopRated() async {
+    final cached = _topRatedCache;
+    if (cached != null &&
+        DateTime.now().difference(cached.$1) <
+            const Duration(minutes: 10)) {
+      return cached.$2;
+    }
+    final days = await _calendarDays();
+    final byId = <int, AnimeRef>{};
+    for (final raw in days) {
+      if (raw is! Map) continue;
+      for (final item in (raw['items'] as List?) ?? const []) {
+        if (item is! Map<String, dynamic>) continue;
+        final ref = _calendarItemToRef(item);
+        final id = ref?.bangumiId;
+        if (id != null) byId[id] = ref!;
+      }
+    }
+    final result = byId.values.toList()
+      ..sort(
+        (a, b) => (b.bangumiScore ?? 0).compareTo(a.bangumiScore ?? 0),
+      );
+    final top = result.take(20).toList();
+    _topRatedCache = (DateTime.now(), top);
     return top;
   }
 
@@ -192,6 +238,16 @@ class BangumiApi {
         ),
       );
     }
+    final ratingCounts = <int, int>{};
+    if (rating is Map && rating['count'] is Map) {
+      for (final entry in (rating['count'] as Map).entries) {
+        final score = int.tryParse('${entry.key}');
+        final count = (entry.value as num?)?.toInt() ?? 0;
+        if (score != null && score >= 1 && score <= 10 && count > 0) {
+          ratingCounts[score] = count;
+        }
+      }
+    }
     final infobox = <String, String>{};
     for (final raw in (data['infobox'] as List?) ?? const []) {
       if (raw is! Map) continue;
@@ -217,6 +273,7 @@ class BangumiApi {
       score: rating is Map ? (rating['score'] as num?)?.toDouble() : null,
       rank: rating is Map ? (rating['rank'] as num?)?.toInt() : null,
       ratingTotal: rating is Map ? (rating['total'] as num?)?.toInt() ?? 0 : 0,
+      ratingCounts: ratingCounts,
       eps:
           (data['eps'] as num?)?.toInt() ??
           (data['total_episodes'] as num?)?.toInt(),
@@ -331,6 +388,128 @@ class BangumiApi {
     } on ApiException {
       return const [];
     }
+  }
+
+  /// 关联条目：续集、前传、角色出演等。
+  Future<List<BangumiRelation>> getRelations(int subjectId) async {
+    try {
+      final data = await _http.getJson(
+        Uri.parse('$kBangumiApiBase/v0/subjects/$subjectId/relations'),
+        headers: _authHeaders,
+      );
+      if (data is! List) return const [];
+      final result = <BangumiRelation>[];
+      for (final raw in data) {
+        if (raw is! Map) continue;
+        final id = (raw['id'] as num?)?.toInt() ?? 0;
+        final name = (raw['name'] ?? '').toString();
+        if (id == 0 || name.isEmpty) continue;
+        result.add(
+          BangumiRelation(
+            id: id,
+            name: name,
+            nameCn: (raw['name_cn'] ?? '').toString(),
+            relation: (raw['relation'] ?? '').toString(),
+            coverUrl: _imageOf(raw['images']),
+          ),
+        );
+      }
+      return result;
+    } on ApiException {
+      return const [];
+    }
+  }
+
+  /// 条目短评（按 Bangumi 的默认顺序，最多 [limit] 条）。
+  Future<List<BangumiComment>> getComments(
+    int subjectId, {
+    int limit = 20,
+  }) async {
+    try {
+      final data = await _http.getJson(
+        Uri.parse('$kBangumiApiBase/v0/subjects/$subjectId/comments').replace(
+          queryParameters: {'limit': '$limit', 'offset': '0'},
+        ),
+        headers: _authHeaders,
+      );
+      final list = data is Map<String, dynamic> ? data['data'] : data;
+      if (list is! List) return const [];
+      final result = <BangumiComment>[];
+      for (final raw in list) {
+        if (raw is! Map) continue;
+        final user = raw['user'];
+        final username = user is Map
+            ? (user['username'] ?? '').toString()
+            : '';
+        final comment = (raw['comment'] ?? '').toString();
+        if (username.isEmpty && comment.trim().isEmpty) continue;
+        result.add(
+          BangumiComment(
+            username: username,
+            nickname: user is Map
+                ? (user['nickname'] ?? '').toString()
+                : '',
+            avatar: user is Map ? _imageOf(user['avatar']) : '',
+            rate: (raw['rate'] as num?)?.toInt() ?? 0,
+            comment: comment,
+            date: (raw['updated_at'] ?? '').toString(),
+          ),
+        );
+      }
+      return result;
+    } on ApiException {
+      return const [];
+    }
+  }
+
+  /// 当前账号对条目的收藏；未收藏或没有令牌时返回 null。
+  Future<BangumiMyCollection?> getMyCollection(int subjectId) async {
+    if (!hasToken) return null;
+    try {
+      final data = await _http.getJson(
+        Uri.parse('$kBangumiApiBase/v0/users/-/collections/$subjectId'),
+        headers: _authHeaders,
+      );
+      if (data is! Map<String, dynamic>) return null;
+      return BangumiMyCollection(
+        type: (data['type'] as num?)?.toInt() ?? 0,
+        rate: (data['rate'] as num?)?.toInt() ?? 0,
+        comment: (data['comment'] ?? '').toString(),
+        epStatus: (data['ep_status'] as num?)?.toInt() ?? 0,
+        isPrivate: data['private'] as bool? ?? false,
+      );
+    } on ApiException catch (error) {
+      if (error.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
+  /// 更新 Bangumi 收藏状态 / 评分。需要个人令牌。
+  Future<void> updateMyCollection(
+    int subjectId, {
+    required int type,
+    required int rate,
+    int epStatus = 0,
+    String comment = '',
+  }) async {
+    if (!hasToken) {
+      throw AuthException(
+        '改 Bangumi 收藏需要个人令牌，请在「我的 → 账号与登录」里用个人令牌登录。',
+      );
+    }
+    await _http.postJson(
+      Uri.parse('$kBangumiApiBase/v0/users/-/collections/$subjectId'),
+      headers: _authHeaders,
+      body: {
+        'type': type,
+        'rate': rate,
+        'ep_status': epStatus,
+        'vol_status': 0,
+        'comment': comment,
+        'private': false,
+        'tags': const <String>[],
+      },
+    );
   }
 
   static String _imageOf(Object? images) {

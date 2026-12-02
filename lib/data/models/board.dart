@@ -31,14 +31,40 @@ class BoardStyle {
     this.showRank = true,
     this.watermark = true,
     this.width = 1080,
+    this.showTitle = true,
+    this.showSource = true,
+    this.showNote = false,
+    this.gapScale = 1.0,
+    this.radius = 10,
+    this.coverRatio = 1.42,
   });
 
   bool dark;
   int columns;
+
+  /// 封面上的个人评分角标。
   bool showScore;
   bool showRank;
   bool watermark;
   int width;
+
+  /// 封面下方的标题。
+  bool showTitle;
+
+  /// 封面下方的来源评分（Bangumi / B 站）。
+  bool showSource;
+
+  /// 封面下方的短评。
+  bool showNote;
+
+  /// 卡片间距倍数，1.0 为默认。
+  double gapScale;
+
+  /// 封面圆角，基于 1080 宽画布。
+  double radius;
+
+  /// 封面高宽比，默认 1.42。
+  double coverRatio;
 
   Map<String, dynamic> toJson() => {
     'dark': dark,
@@ -47,6 +73,12 @@ class BoardStyle {
     'showRank': showRank,
     'watermark': watermark,
     'width': width,
+    'showTitle': showTitle,
+    'showSource': showSource,
+    'showNote': showNote,
+    'gapScale': gapScale,
+    'radius': radius,
+    'coverRatio': coverRatio,
   };
 
   factory BoardStyle.fromJson(Map<String, dynamic> json) => BoardStyle(
@@ -56,6 +88,14 @@ class BoardStyle {
     showRank: json['showRank'] as bool? ?? true,
     watermark: json['watermark'] as bool? ?? true,
     width: (json['width'] as num?)?.toInt() ?? 1080,
+    showTitle: json['showTitle'] as bool? ?? true,
+    // 旧备份没有 showSource：跟随旧版的「显示评分」，避免恢复后突然多出一行。
+    showSource:
+        json['showSource'] as bool? ?? (json['showScore'] as bool? ?? true),
+    showNote: json['showNote'] as bool? ?? false,
+    gapScale: (json['gapScale'] as num?)?.toDouble() ?? 1.0,
+    radius: (json['radius'] as num?)?.toDouble() ?? 10,
+    coverRatio: (json['coverRatio'] as num?)?.toDouble() ?? 1.42,
   );
 
   BoardStyle copy() => BoardStyle(
@@ -65,6 +105,12 @@ class BoardStyle {
     showRank: showRank,
     watermark: watermark,
     width: width,
+    showTitle: showTitle,
+    showSource: showSource,
+    showNote: showNote,
+    gapScale: gapScale,
+    radius: radius,
+    coverRatio: coverRatio,
   );
 }
 

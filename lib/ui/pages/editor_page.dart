@@ -41,6 +41,9 @@ class _EditorPageState extends State<EditorPage> {
   Timer? _hintTimer;
   String? _hint;
 
+  /// 本地即时缩放，拖动时只重建编辑器；松手才写回设置。
+  late double _coverScale;
+
   @override
   void initState() {
     super.initState();
@@ -48,6 +51,7 @@ class _EditorPageState extends State<EditorPage> {
       board: widget.board,
       app: context.read<AppState>(),
     );
+    _coverScale = context.read<AppState>().coverScale;
     if (widget.initialRefs.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -341,6 +345,55 @@ class _EditorPageState extends State<EditorPage> {
                         onChanged: _controller.setMode,
                       ),
                     ),
+                    if (board.mode != BoardMode.duel)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 12, 2),
+                        child: Row(
+                          children: [
+                            Text(
+                              '封面',
+                              style: AppTextStyle.caption2
+                                  .of(context)
+                                  .copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                            ),
+                            Expanded(
+                              child: Slider(
+                                value: _coverScale,
+                                min: 0.6,
+                                max: 1.6,
+                                onChanged: (value) =>
+                                    setState(() => _coverScale = value),
+                                onChangeEnd: (value) => context
+                                    .read<AppState>()
+                                    .setCoverScale(value),
+                              ),
+                            ),
+                            PressRegion(
+                              onTap: () {
+                                setState(() => _coverScale = 1.0);
+                                context.read<AppState>().setCoverScale(1.0);
+                              },
+                              shape: AppShape.sm,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 2,
+                                ),
+                                child: Text(
+                                  '${(_coverScale * 100).round()}%',
+                                  style: AppTextStyle.caption2.of(context)
+                                      .copyWith(
+                                        color: scheme.onSurfaceVariant,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                       child: Row(
@@ -377,12 +430,15 @@ class _EditorPageState extends State<EditorPage> {
                           : switch (board.mode) {
                               BoardMode.tier => TierView(
                                 controller: _controller,
+                                coverScale: _coverScale,
                               ),
                               BoardMode.rank => RankView(
                                 controller: _controller,
+                                coverScale: _coverScale,
                               ),
                               BoardMode.score => ScoreView(
                                 controller: _controller,
+                                coverScale: _coverScale,
                               ),
                               BoardMode.duel => DuelView(
                                 controller: _controller,

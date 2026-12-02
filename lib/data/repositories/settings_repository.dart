@@ -22,6 +22,9 @@ class SettingsRepository {
   /// 低端机性能模式：关闭动画、收紧图片缓存、降低大谱首屏渲染量。
   static const String performanceMode = 'performance_mode';
 
+  /// 排序视图的封面缩放，1.0 为默认大小；无极调节，范围 0.6–1.6。
+  static const String coverScale = 'cover_scale';
+
   /// 示例谱只种一次：用户删光所有谱后，重启不应再自动出现。
   static const String demoSeeded = 'demo_seeded';
   static const String clientId = 'bangumi_client_id';

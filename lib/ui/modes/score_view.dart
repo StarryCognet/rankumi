@@ -28,9 +28,16 @@ int scoreColor(int rate) => switch (rate) {
 
 /// 评分模式：按个人评分 10→1 分组，把卡片拖到别的分组即改分。
 class ScoreView extends StatefulWidget {
-  const ScoreView({super.key, required this.controller});
+  const ScoreView({
+    super.key,
+    required this.controller,
+    this.coverScale = 1.0,
+  });
 
   final BoardController controller;
+
+  /// 封面缩放：1.0 为默认大小，范围 0.6–1.6。
+  final double coverScale;
 
   @override
   State<ScoreView> createState() => _ScoreViewState();
@@ -85,6 +92,8 @@ class _ScoreViewState extends State<ScoreView> {
               ? 20
               : (board.items.length > 150 ? 32 : 1 << 30));
     final limited = cap < (1 << 30);
+    final scale = widget.coverScale.clamp(0.6, 1.6);
+    final cardWidth = (compact ? 72.0 : 86.0) * scale;
     return ListView(
       key: _viewportKey,
       controller: _scrollController,
@@ -144,7 +153,7 @@ class _ScoreViewState extends State<ScoreView> {
             controller: widget.controller,
             autoScroll: _autoScroll,
             group: group,
-            cardWidth: compact ? 72 : 86,
+            cardWidth: cardWidth,
             collapsed: _collapsed.contains(group.rate),
             onToggle: () => _toggleCollapsed(group.rate),
             maxCards: cap,

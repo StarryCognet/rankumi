@@ -195,7 +195,17 @@ class _HomeTabState extends State<HomeTab> {
                       ),
                     ],
                     const SizedBox(height: 26),
-                    const _SeasonStrip(),
+                    _SeasonStrip(
+                      title: '今日新番',
+                      subtitle: 'Bangumi · 按评分',
+                      load: (app) => app.bangumi.getCalendar(),
+                    ),
+                    const SizedBox(height: 22),
+                    _SeasonStrip(
+                      title: 'Bangumi 高分',
+                      subtitle: '本周新番 · 按评分',
+                      load: (app) => app.bangumi.getCalendarTopRated(),
+                    ),
                     const SizedBox(height: 28),
                     Text(
                       '统计与工具',
@@ -946,7 +956,15 @@ class _CoverThumbState extends State<_CoverThumb> {
 /// 首页的番剧封面区：从 Bangumi `/calendar` 取今日新番，按评分排序。
 /// 加载失败或没有数据时整块隐藏，不给首页增加错误噪声。
 class _SeasonStrip extends StatefulWidget {
-  const _SeasonStrip();
+  const _SeasonStrip({
+    required this.title,
+    required this.subtitle,
+    required this.load,
+  });
+
+  final String title;
+  final String subtitle;
+  final Future<List<AnimeRef>> Function(AppState app) load;
 
   @override
   State<_SeasonStrip> createState() => _SeasonStripState();
@@ -965,7 +983,7 @@ class _SeasonStripState extends State<_SeasonStrip> {
   Future<void> _load() async {
     final app = context.read<AppState>();
     try {
-      final items = await app.bangumi.getCalendar();
+      final items = await widget.load(app);
       if (!mounted) return;
       setState(() {
         _items = items;
@@ -987,12 +1005,12 @@ class _SeasonStripState extends State<_SeasonStrip> {
         Row(
           children: [
             Text(
-              '今日新番',
+              widget.title,
               style: AppTextStyle.title3.of(context, emphasized: true),
             ),
             const SizedBox(width: 8),
             Text(
-              'Bangumi · 按评分',
+              widget.subtitle,
               style: AppTextStyle.caption1.of(context).copyWith(
                 color: scheme.onSurfaceVariant,
               ),

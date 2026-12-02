@@ -9,6 +9,7 @@ class ExportCardLayout {
     required this.key,
     required this.coverRect,
     required this.titleRect,
+    this.noteRect,
     this.scoreRect,
     this.rank,
     this.rate,
@@ -17,6 +18,7 @@ class ExportCardLayout {
   final String key;
   final Rect coverRect;
   final Rect titleRect;
+  final Rect? noteRect;
   final Rect? scoreRect;
   final int? rank;
   final int? rate;
@@ -143,23 +145,32 @@ class BoardLayoutEngine {
           final column = i % metrics.columns;
           final left = cardsLeft + column * (cardWidth + metrics.gap);
           final top = cardsTop + row * (cardHeight + metrics.rowGap);
+          final coverHeight = cardWidth * metrics.coverRatio;
+          final titleTop = top + coverHeight + metrics.coverGap;
+          final noteTop = titleTop + metrics.titleHeight;
+          final scoreTop = noteTop + metrics.noteHeight;
           cards.add(
             ExportCardLayout(
               key: remaining[i].ref.key,
-              coverRect: Rect.fromLTWH(left, top, cardWidth, cardWidth * 1.42),
+              coverRect: Rect.fromLTWH(left, top, cardWidth, coverHeight),
               titleRect: Rect.fromLTWH(
                 left,
-                top + cardWidth * 1.42 + metrics.coverGap,
+                titleTop,
                 cardWidth,
                 metrics.titleHeight,
               ),
-              scoreRect: metrics.showScore
+              noteRect: metrics.showNote
                   ? Rect.fromLTWH(
                       left,
-                      top +
-                          cardWidth * 1.42 +
-                          metrics.coverGap +
-                          metrics.titleHeight,
+                      noteTop,
+                      cardWidth,
+                      metrics.noteHeight,
+                    )
+                  : null,
+              scoreRect: metrics.showSource
+                  ? Rect.fromLTWH(
+                      left,
+                      scoreTop,
                       cardWidth,
                       metrics.scoreHeight,
                     )
@@ -398,18 +409,24 @@ class _Metrics {
     : width = style.width.clamp(720, 2400).toDouble(),
       columns = style.columns.clamp(2, 8),
       showScore = style.showScore,
-      watermark = style.watermark {
+      showSource = style.showSource,
+      showTitle = style.showTitle,
+      showNote = style.showNote,
+      watermark = style.watermark,
+      coverRatio = style.coverRatio.clamp(1.2, 1.6) {
     scale = width / 1080;
+    final gapScale = style.gapScale.clamp(0.5, 2.0);
     margin = 56 * scale;
-    gap = 14 * scale;
-    rowGap = 24 * scale;
-    coverGap = 8 * scale;
+    gap = 14 * scale * gapScale;
+    rowGap = 24 * scale * gapScale;
+    coverGap = 8 * scale * gapScale;
     tierLabelWidth = 120 * scale;
     tierPadding = 14 * scale;
     labelHeight = 46 * scale;
-    sectionGap = 16 * scale;
-    titleHeight = 15.5 * scale * 1.3 * 2;
-    scoreHeight = showScore ? 12.5 * scale * 1.45 + 4 * scale : 0;
+    sectionGap = 16 * scale * gapScale;
+    titleHeight = showTitle ? 15.5 * scale * 1.3 * 2 : 0;
+    noteHeight = showNote ? 12 * scale * 1.35 : 0;
+    scoreHeight = showSource ? 12.5 * scale * 1.45 + 4 * scale : 0;
     watermarkReserve = watermark ? 34 * scale : 0;
     pageLimit = maxPageHeight - margin - watermarkReserve;
   }
@@ -417,6 +434,10 @@ class _Metrics {
   final double maxPageHeight;
   final double width;
   final int columns;
+  final bool showSource;
+  final bool showTitle;
+  final bool showNote;
+  final double coverRatio;
   final bool showScore;
   final bool watermark;
 
@@ -430,6 +451,7 @@ class _Metrics {
   late final double labelHeight;
   late final double sectionGap;
   late final double titleHeight;
+  late final double noteHeight;
   late final double scoreHeight;
   late final double watermarkReserve;
   late final double pageLimit;
@@ -441,5 +463,9 @@ class _Metrics {
   }
 
   double cardHeight(double cardWidth) =>
-      cardWidth * 1.42 + coverGap + titleHeight + scoreHeight;
+      cardWidth * coverRatio +
+      coverGap +
+      titleHeight +
+      noteHeight +
+      scoreHeight;
 }

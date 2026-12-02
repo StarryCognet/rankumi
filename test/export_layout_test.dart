@@ -52,4 +52,55 @@ void main() {
     expect(cards.length, board.items.length);
     expect(cards.map((card) => card.key).toSet().length, board.items.length);
   });
+
+  test('标题、短评、比例和来源评分开关会反映到卡片版式', () {
+    final board = buildTestBoard(count: 1);
+    board.items.first.note = '一句短评';
+    final plan = BoardLayoutEngine.build(
+      board,
+      BoardStyle(
+        columns: 3,
+        showTitle: false,
+        showNote: true,
+        showSource: false,
+        coverRatio: 1.5,
+        gapScale: 1.5,
+      ),
+    );
+    final card = plan.pages.first.sections.first.cards.first;
+
+    expect(card.titleRect.height, 0);
+    expect(card.noteRect, isNotNull);
+    expect(card.noteRect!.height, greaterThan(0));
+    expect(card.scoreRect, isNull);
+    expect(
+      card.coverRect.height / card.coverRect.width,
+      closeTo(1.5, 0.001),
+    );
+  });
+
+  test('新样式字段能 JSON 往返，旧数据跟随 showScore', () {
+    final style = BoardStyle.fromJson({
+      'columns': 5,
+      'showTitle': false,
+      'showNote': true,
+      'showSource': false,
+      'gapScale': 1.4,
+      'radius': 18.0,
+      'coverRatio': 1.5,
+    });
+    final copy = BoardStyle.fromJson(style.toJson());
+
+    expect(copy.columns, 5);
+    expect(copy.showTitle, isFalse);
+    expect(copy.showNote, isTrue);
+    expect(copy.showSource, isFalse);
+    expect(copy.gapScale, closeTo(1.4, 0.001));
+    expect(copy.radius, closeTo(18, 0.001));
+    expect(copy.coverRatio, closeTo(1.5, 0.001));
+
+    final legacy = BoardStyle.fromJson({'showScore': false});
+    expect(legacy.showSource, isFalse);
+    expect(legacy.showTitle, isTrue);
+  });
 }
