@@ -65,6 +65,7 @@ flutter build apk --debug
   4. **Gradle 网络**：`dl.google.com` 的 TLS 握手在本机被直接掐断（`Remote host terminated the handshake`，走代理也一样）。`E:/gradle-home/init.gradle` 已把 `google()` / `mavenCentral()` / `gradlePluginPortal()` 的 **仓库 URL 原地改写**成阿里云镜像；只“追加镜像”不够，Gradle 仍会先试 Google 并直接终止解析。
   5. **Bangumi 网络**：`bgm.tv`、`api.bgm.tv`、`lain.bgm.tv` 在本机**直连失败，必须走代理**（系统代理为 `127.0.0.1:7890`）。`dart:io HttpClient` 默认不读系统代理，所以新增了 `core/system_proxy.dart`：先读 `HTTPS_PROXY/HTTP_PROXY`，Windows GUI 启动时读注册表 `Internet Settings\ProxyServer`；`JsonHttp`、`BangumiAuth`、`BangumiWebSession`、封面缓存 `rankumiCacheManager` 都使用它。
   6. **prism_ui 兼容**：0.1.3 的 `ScrollCacheExtent` 在 Flutter 3.47 只由 `rendering.dart` 导出，而包只 import 了 `widgets.dart`。已 vendor 并在 `third_party/prism_ui` 里补 import；通过 `dependency_overrides` 指向本地。`flutter pub get` 后如插件链接被清掉，重跑 `python tool/windows_plugin_junctions.py`。
+  7. **Windows release 包体积**：调试运行会在 `build/flutter_assets` 留下 `kernel_blob.bin`，`flutter build windows --release` 可能把它复制进 `build/windows/x64/runner/Release/data/flutter_assets/`，让 zip 从约 15MB 涨到 40MB。`tool/publish_release.sh` 已在打包前删除它；手动打包时也要先删。
 
 ## 4. 已实现的文件
 
@@ -107,7 +108,8 @@ lib/
     pages/stats_page.dart   # 数据洞察：评分分布/口味分歧/最高分/来源
     pages/trash_page.dart   # 回收站：恢复或彻底删除
     pages/library_page.dart # 选番：网页收藏 / B 站索引 / Bangumi 搜索
-    pages/settings_page.dart# 登录、代理与诊断、备份、回收站、主题、关于
+    pages/settings_page.dart# 「我的」入口页：账号摘要 / 我的内容 / 设置入口 / 关于
+    pages/settings/          # 设置二级页：账号与登录、外观、网络与代理、数据与备份、关于
     widgets/bilibili_detail_sheet.dart # B 站番剧详情
     widgets/poster_card.dart
     widgets/item_sheet.dart # 条目详情：改分/移除/打开来源

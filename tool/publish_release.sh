@@ -44,6 +44,10 @@ if [ ! -f "$APK" ]; then
   exit 1
 fi
 
+# 调试运行会在 build/flutter_assets 留下 kernel_blob.bin，release 构建有时会把它
+# 一并复制到输出目录；Windows release 用的是 app.so，不需要这个 80MB+ 的调试产物。
+rm -f "$WIN_DIR/data/flutter_assets/kernel_blob.bin"
+
 echo "==> 打包 Windows 目录"
 powershell -NoProfile -Command \
   "Compress-Archive -Path '$WIN_DIR_ABS/*' -DestinationPath '$WIN_ZIP_ABS' -Force"
