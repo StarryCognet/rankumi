@@ -7,6 +7,8 @@ import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/constants.dart';
+import '../../core/cover_url.dart';
+import '../../core/debouncer.dart';
 import '../../data/cover_cache.dart';
 import '../../data/models/anime_ref.dart';
 import '../../data/models/board.dart';
@@ -34,6 +36,7 @@ enum _FilterKind { all, unassigned, unrated, tier }
 
 class _OrganizePageState extends State<OrganizePage> {
   final _search = TextEditingController();
+  final _searchDebounce = Debouncer(const Duration(milliseconds: 200));
   final _selected = <String>{};
 
   _FilterKind _filter = _FilterKind.all;
@@ -60,11 +63,14 @@ class _OrganizePageState extends State<OrganizePage> {
     _search
       ..removeListener(_onSearchChanged)
       ..dispose();
+    _searchDebounce.dispose();
     super.dispose();
   }
 
   void _onSearchChanged() {
-    if (mounted) setState(() {});
+    _searchDebounce.run(() {
+      if (mounted) setState(() {});
+    });
   }
 
   void _flash(String message) {
@@ -701,7 +707,7 @@ class _MiniCover extends StatelessWidget {
             ? CoverPlaceholder(title: ref.displayTitle)
             : CachedNetworkImage(
                 cacheManager: rankumiCacheManager,
-                imageUrl: url,
+                imageUrl: coverUrlForWidth(url, 120),
                 fit: BoxFit.cover,
                 memCacheWidth: 120,
                 httpHeaders: const {

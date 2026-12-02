@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Rankumi 图标 · 形状 × 配色矩阵</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; background:#F4F1EC; color:#1b1b20; font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif; }
+  header { padding:34px 44px 4px; }
+  h1 { margin:0 0 6px; font-size:25px; }
+  .sub { color:#6b6577; font-size:13.5px; }
+  #matrix { padding:16px 44px 20px; }
+  table { border-collapse:separate; border-spacing:10px; }
+  th { font-size:12px; color:#6b6577; font-weight:500; padding-bottom:2px; }
+  th.row { text-align:left; width:150px; font-size:13px; color:#2a2633; font-weight:600; }
+  th.row small { display:block; font-weight:400; color:#8a8496; font-size:11px; margin-top:3px; }
+  td { background:#fff; border-radius:16px; padding:12px; text-align:center; width:158px; }
+  td svg { width:112px; height:112px; border-radius:24px; display:block; margin:0 auto; }
+  .strip { margin:4px 44px 0; background:#fff; border-radius:20px; padding:20px 24px 24px; }
+  .strip h2 { margin:0 0 4px; font-size:15px; }
+  .strip p { margin:0 0 14px; font-size:12.5px; color:#8a8496; }
+  .row5 { display:flex; gap:30px; align-items:flex-end; flex-wrap:wrap; }
+  .row5 figure { margin:0; text-align:center; }
+  .row5 figcaption { font-size:11px; color:#8a8496; margin-top:7px; }
+  .home { display:flex; gap:16px; align-items:center; background:#EDE9E2; border-radius:16px; padding:14px 16px; }
+  .home.dk { background:#1D1B24; }
+  .home .lbl { font-size:11.5px; color:#8a8496; width:74px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Rankumi · 番谱 — 形状 × 配色矩阵</h1>
+  <div class="sub">四种形状 × 六套配色（前五套对应 App 里的主题种子，最后一列是奶白底版）；每格 112px</div>
+</header>
+
+<div id="matrix"></div>
+
+<div class="strip">
+  <h2>候选在真实尺寸</h2>
+  <p>前三个是深色桌面的 48px / 32px 观感，最后是奶白底在浅色桌面的样子</p>
+  <div class="row5" id="real"></div>
+</div>
+
+<script>
+const palettes = [
+  { id:'coral',  name:'珊瑚（品牌色）', bg:'#1B1922', dark:true,
+    a1:['#FF925F','#FF5F4D'], a2:['#FFD977','#FFB53C'], n1:'#FFF4EA' },
+  { id:'ocean',  name:'海盐', bg:'#101725', dark:true,
+    a1:['#5FA8FF','#2F6FE8'], a2:['#7BE0FF','#33BEE0'], n1:'#EFF7FF' },
+  { id:'matcha', name:'抹茶', bg:'#101813', dark:true,
+    a1:['#5BE08B','#1FAE6A'], a2:['#E0F58F','#A8D93A'], n1:'#F2FFF7' },
+  { id:'grape',  name:'葡萄', bg:'#171022', dark:true,
+    a1:['#B49BFF','#7C3AED'], a2:['#FF9AD5','#F06CAE'], n1:'#FAF5FF' },
+  { id:'sakura', name:'樱花', bg:'#24141C', dark:true,
+    a1:['#FF93BC','#FF5C93'], a2:['#FFD1E2','#FFA8C6'], n1:'#FFF5F8' },
+  { id:'cream',  name:'奶白底', bg:'#FFF6EE', dark:false,
+    a1:['#FF925F','#FF5F4D'], a2:['#FFD977','#FFB53C'], n1:'#241F2B' }
+];
+
+const shapes = {
+  F: { name:'F 分级行', desc:'档位色块 + 一排番', draw:(p,g)=>`
+    <rect x="222" y="286" width="140" height="140" rx="38" fill="url(#${g.a1})"/>
+    <rect x="402" y="286" width="400" height="140" rx="70" fill="${p.n1}" opacity=".92"/>
+    <rect x="222" y="462" width="140" height="140" rx="38" fill="url(#${g.a2})"/>
+    <rect x="402" y="462" width="400" height="140" rx="70" fill="${p.n1}" opacity=".66"/>
+    <rect x="222" y="638" width="140" height="140" rx="38" fill="${p.n1}" opacity=".40"/>
+    <rect x="402" y="638" width="400" height="140" rx="70" fill="${p.n1}" opacity=".38"/>` },
+
+  F2: { name:'F2 分级行 · 三张番', desc:'每行拆成三张封面', draw:(p,g)=>`
+    <rect x="196" y="286" width="132" height="140" rx="36" fill="url(#${g.a1})"/>
+    <g fill="${p.n1}" opacity=".92">
+      <rect x="356" y="286" width="122" height="140" rx="34"/>
+      <rect x="494" y="286" width="122" height="140" rx="34"/>
+      <rect x="632" y="286" width="122" height="140" rx="34"/>
+    </g>
+    <rect x="196" y="462" width="132" height="140" rx="36" fill="url(#${g.a2})"/>
+    <g fill="${p.n1}" opacity=".64">
+      <rect x="356" y="462" width="122" height="140" rx="34"/>
+      <rect x="494" y="462" width="122" height="140" rx="34"/>
+      <rect x="632" y="462" width="122" height="140" rx="34"/>
+    </g>
+    <rect x="196" y="638" width="132" height="140" rx="36" fill="${p.n1}" opacity=".40"/>
+    <g fill="${p.n1}" opacity=".36">
+      <rect x="356" y="638" width="122" height="140" rx="34"/>
+      <rect x="494" y="638" width="122" height="140" rx="34"/>
+      <rect x="632" y="638" width="122" height="140" rx="34"/>
+    </g>` },
+
+  A: { name:'A 榜首台', desc:'三根竖条，中间最高', draw:(p,g)=>`
+    <rect x="228" y="440" width="148" height="300" rx="74" fill="${p.n1}" opacity=".92"/>
+    <rect x="438" y="292" width="148" height="448" rx="74" fill="url(#${g.a1})"/>
+    <rect x="648" y="520" width="148" height="220" rx="74" fill="${p.n1}" opacity=".38"/>` },
+
+  C: { name:'C 番卡对决', desc:'两张封面卡叠压', draw:(p,g)=>`
+    <g transform="rotate(-11 470 520)">
+      <rect x="262" y="282" width="386" height="470" rx="74" fill="url(#${g.a2})"/>
+    </g>
+    <g transform="rotate(9 566 540)">
+      <rect x="398" y="248" width="386" height="470" rx="74" fill="url(#${g.a1})"
+            stroke="${p.bg}" stroke-width="26"/>
+    </g>` }
+};
+
+function icon(shapeKey, p, w) {
+  const uid = shapeKey + p.id;
+  const g = { a1: uid + 'a1', a2: uid + 'a2' };
+  const sh = shapes[shapeKey];
+  return `<svg viewBox="0 0 1024 1024" width="${w||112}" height="${w||112}">
+    <defs>
+      <linearGradient id="${g.a1}" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="${p.a1[0]}"/><stop offset="1" stop-color="${p.a1[1]}"/>
+      </linearGradient>
+      <linearGradient id="${g.a2}" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="${p.a2[0]}"/><stop offset="1" stop-color="${p.a2[1]}"/>
+      </linearGradient>
+    </defs>
+    <rect width="1024" height="1024" rx="224" fill="${p.bg}"/>
+    ${sh.draw(p, g)}
+  </svg>`;
+}
+
+const keys = Object.keys(shapes);
+let html = '<table><tr><th class="row"></th>' +
+  palettes.map(p => `<th>${p.name}</th>`).join('') + '</tr>';
+for (const k of keys) {
+  html += `<tr><th class="row">${shapes[k].name}<small>${shapes[k].desc}</small></th>` +
+    palettes.map(p => `<td>${icon(k, p)}</td>`).join('') + '</tr>';
+}
+html += '</table>';
+document.getElementById('matrix').innerHTML = html;
+
+const real = [
+  { k:'F',  p:palettes[0], w:48, cap:'F · 48' },
+  { k:'F',  p:palettes[0], w:32, cap:'F · 32' },
+  { k:'F2', p:palettes[0], w:48, cap:'F2 · 48' },
+  { k:'F2', p:palettes[0], w:32, cap:'F2 · 32' },
+  { k:'A',  p:palettes[0], w:48, cap:'A · 48' },
+  { k:'A',  p:palettes[0], w:32, cap:'A · 32' },
+  { k:'F',  p:palettes[5], w:48, cap:'F · 奶白 48' },
+  { k:'F',  p:palettes[5], w:32, cap:'F · 奶白 32' }
+];
+document.getElementById('real').innerHTML = real.map(r =>
+  `<figure>${icon(r.k, r.p, r.w)}<figcaption>${r.cap}</figcaption></figure>`
+).join('');
+</script>
+</body>
+</html>

@@ -19,6 +19,8 @@ import '../glyphs.dart';
 import '../theme.dart';
 import '../widgets/bili_login_dialog.dart';
 import '../widgets/update_dialog.dart';
+import 'all_items_page.dart';
+import 'stats_page.dart';
 import 'trash_page.dart';
 
 /// 设置与登录：邮箱密码优先，个人令牌兜底；另有用户名导入、主题、关于。
@@ -35,7 +37,7 @@ class SettingsPage extends StatelessWidget {
             icon: const GlyphIcon(Glyphs.chevronBack),
             onPressed: () => Navigator.of(context).pop(),
           ),
-          title: const Text('设置与登录'),
+          title: const Text('账号与设置'),
         ),
       ),
       body: const SettingsTab(),
@@ -467,6 +469,36 @@ class _SettingsTabState extends State<SettingsTab> {
                   ),
                 ),
                 const SizedBox(height: 16),
+                generateSection(
+                  title: '我的内容',
+                  items: [
+                    DecorationListItem(
+                      leading: const GlyphIcon(AppGlyphs.grid),
+                      title: const Text('全部番剧'),
+                      subtitle: const Text('跨谱聚合，看每部番分别在哪些谱里'),
+                      onPressed: () => BaseNavigator.push<void>(
+                        context,
+                        const AllItemsPage(),
+                      ),
+                    ),
+                    DecorationListItem(
+                      leading: const GlyphIcon(AppGlyphs.compare),
+                      title: const Text('数据洞察'),
+                      subtitle: const Text('评分分布、口味分歧、最高分'),
+                      onPressed: () => BaseNavigator.push<void>(
+                        context,
+                        const StatsPage(),
+                      ),
+                    ),
+                    DecorationListItem(
+                      leading: const GlyphIcon(AppGlyphs.trash),
+                      title: Text('回收站（${app.trashedBoards.length}）'),
+                      subtitle: const Text('删除的谱会先放在这里'),
+                      onPressed: _openTrash,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
                 if (!app.isLoggedIn)
                   generateSection(
                     title: '邮箱密码登录',
@@ -680,11 +712,47 @@ class _SettingsTabState extends State<SettingsTab> {
                       subtitle: const Text('支持全量备份和单张谱的 JSON'),
                       onPressed: _importBackup,
                     ),
-                    DecorationListItem(
-                      leading: const GlyphIcon(AppGlyphs.trash),
-                      title: Text('回收站（${app.trashedBoards.length}）'),
-                      subtitle: const Text('删除的谱会先放在这里，可恢复或彻底清空'),
-                      onPressed: _openTrash,
+                  ],
+                ),
+                const SizedBox(height: 16),
+                generateSection(
+                  title: '性能',
+                  footer: '低端机建议开启：关闭部分转场动画、降低图片缓存上限，'
+                      '大谱每组先只渲染少量卡片。',
+                  items: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '性能模式',
+                                  style: AppTextStyle.subheadline.of(
+                                    context,
+                                    emphasized: true,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '番剧很多或手机较旧时开启',
+                                  style: AppTextStyle.caption1.of(context)
+                                      .copyWith(
+                                        color: scheme.onSurfaceVariant,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Switch(
+                            value: app.performanceMode,
+                            onChanged: (value) =>
+                                app.setPerformanceMode(value),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),

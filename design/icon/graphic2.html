@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Rankumi 图标 · 简约图形（细化）</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; background:#F3F2F7; color:#1b1b20; font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif; }
+  header { padding:30px 44px 4px; }
+  h1 { margin:0 0 6px; font-size:23px; }
+  .sub { color:#6b6577; font-size:13px; line-height:1.6; }
+  main { padding:14px 44px 40px; display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .card { background:#fff; border-radius:18px; padding:20px; }
+  .top { display:flex; gap:20px; align-items:center; }
+  .big { width:170px; height:170px; border-radius:38px; flex:none; }
+  .mid { width:76px; height:76px; border-radius:17px; }
+  .sm { width:48px; height:48px; border-radius:11px; }
+  .xs { width:32px; height:32px; border-radius:8px; }
+  .sizes { display:flex; gap:14px; align-items:flex-end; }
+  h2 { margin:0 0 5px; font-size:15px; }
+  p { margin:0; font-size:12px; color:#6b6577; line-height:1.55; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Rankumi · 番谱 — 简约图形（细化版）</h1>
+  <div class="sub">去掉字之后，把图形做粗、做整。四个方向都在 170px / 76px / 48px / 32px 下看。</div>
+</header>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FF8265"/><stop offset="1" stop-color="#F24934"/>
+    </linearGradient>
+    <linearGradient id="am" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFD977"/><stop offset="1" stop-color="#FFB02E"/>
+    </linearGradient>
+
+    <symbol id="podium" viewBox="0 0 1024 1024">
+      <rect width="1024" height="1024" fill="url(#bg)"/>
+      <rect x="222" y="500" width="152" height="280" rx="76" fill="#fff" opacity=".95"/>
+      <rect x="436" y="360" width="152" height="420" rx="76" fill="url(#am)"/>
+      <rect x="650" y="560" width="152" height="220" rx="76" fill="#fff" opacity=".5"/>
+    </symbol>
+
+    <symbol id="medal" viewBox="0 0 1024 1024">
+      <rect width="1024" height="1024" fill="url(#bg)"/>
+      <g fill="url(#am)">
+        <rect x="384" y="560" width="112" height="252" rx="42" transform="rotate(18 440 686)"/>
+        <rect x="528" y="560" width="112" height="252" rx="42" transform="rotate(-18 584 686)"/>
+      </g>
+      <circle cx="512" cy="398" r="228" fill="#fff"/>
+      <path d="M512 278l36 80 87 9-65 61 18 86-76-43-76 43 18-86-65-61 87-9z" fill="#F24934"/>
+    </symbol>
+
+    <symbol id="tiers" viewBox="0 0 1024 1024">
+      <rect width="1024" height="1024" fill="url(#bg)"/>
+      <rect x="212" y="286" width="600" height="128" rx="64" fill="url(#am)"/>
+      <rect x="212" y="452" width="600" height="128" rx="64" fill="#fff" opacity=".92"/>
+      <rect x="212" y="618" width="600" height="128" rx="64" fill="#fff" opacity=".55"/>
+    </symbol>
+
+    <symbol id="page" viewBox="0 0 1024 1024">
+      <rect width="1024" height="1024" fill="url(#bg)"/>
+      <path d="M352 250h268l92 92v418a54 54 0 0 1-54 54H352a54 54 0 0 1-54-54V304a54 54 0 0 1 54-54z" fill="#fff"/>
+      <path d="M620 250l92 92h-56a36 36 0 0 1-36-36z" fill="url(#am)"/>
+      <g fill="#F24934">
+        <rect x="400" y="470" width="224" height="34" rx="17" opacity=".85"/>
+        <rect x="400" y="546" width="150" height="34" rx="17" opacity=".45"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<main id="grid"></main>
+<script>
+  const items = [
+    { id:'podium', name:'1 · 领奖台',  desc:'加宽、压低的圆头立柱，中间用琥珀色点出第一名。排名语义最直白，也最容易认。' },
+    { id:'medal',  name:'2 · 奖章',    desc:'圆盘 + 星 + 两条飘带。四者里最像“作品 logo”的一个，32px 仍是一枚徽章。' },
+    { id:'tiers',  name:'3 · 档位条',  desc:'三条通栏圆角条，颜色从琥珀到白递减。就是 App 里的分级列表，粗到不会像图表。' },
+    { id:'page',   name:'4 · 谱页',    desc:'一张折角纸 + 两行档位条：把“谱”画成一页记录，最安静、最像文具。' }
+  ];
+  const icon = (id, cls) => `<svg class="${cls}" viewBox="0 0 1024 1024"><use href="#${id}"/></svg>`;
+  document.getElementById('grid').innerHTML = items.map(it => `
+    <div class="card">
+      <div class="top">
+        ${icon(it.id, 'big')}
+        <div class="sizes">${icon(it.id,'mid')}${icon(it.id,'sm')}${icon(it.id,'xs')}</div>
+      </div>
+      <h2 style="margin-top:14px">${it.name}</h2>
+      <p>${it.desc}</p>
+    </div>`).join('');
+</script>
+</body>
+</html>

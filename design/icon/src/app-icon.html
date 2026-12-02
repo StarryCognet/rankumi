@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Rankumi app icon source</title>
+<style>
+  html, body { margin:0; padding:0; background:transparent; overflow:hidden; }
+  #art { display:block; }
+</style>
+</head>
+<body>
+<!-- 用法：app-icon.html#<size>,<mode>
+     mode = tile(圆角底板) | square(方形整块) | fg(透明前景) | mono(单色剪影)
+     方案：C 番卡 · 抹茶（#E9EFE3 底 + 苔绿/豆绿两张叠压封面卡） -->
+<svg id="art" viewBox="0 0 1024 1024" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="front" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7BA575"/><stop offset="1" stop-color="#5F8A5A"/>
+    </linearGradient>
+    <linearGradient id="back" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#BFD6B0"/><stop offset="1" stop-color="#9DBF8D"/>
+    </linearGradient>
+    <mask id="gap">
+      <rect width="1024" height="1024" fill="#fff"/>
+      <g transform="rotate(9 566 540)">
+        <rect x="398" y="248" width="386" height="470" rx="74" fill="none"
+              stroke="#000" stroke-width="26"/>
+      </g>
+    </mask>
+  </defs>
+
+  <rect id="plate" width="1024" height="1024" fill="#E9EFE3"/>
+
+  <g id="mark">
+    <g transform="rotate(-11 470 520)">
+      <rect id="cardBack" x="262" y="282" width="386" height="470" rx="74" fill="url(#back)"/>
+    </g>
+    <g transform="rotate(9 566 540)">
+      <rect id="cardFront" x="398" y="248" width="386" height="470" rx="74"
+            fill="url(#front)" stroke="#E9EFE3" stroke-width="26"/>
+    </g>
+  </g>
+</svg>
+<script>
+  const parts = location.hash.replace('#', '').split(',');
+  const size = parseInt(parts[0] || '1024', 10);
+  const mode = parts[1] || 'tile';
+  const art = document.getElementById('art');
+  const plate = document.getElementById('plate');
+  const mark = document.getElementById('mark');
+  const cardBack = document.getElementById('cardBack');
+  const cardFront = document.getElementById('cardFront');
+
+  art.style.width = size + 'px';
+  art.style.height = size + 'px';
+
+  if (mode === 'tile') art.style.borderRadius = Math.round(size * 0.225) + 'px';
+  if (mode === 'fg' || mode === 'mono') plate.style.display = 'none';
+
+  // 自适应前景：把图形缩进 66dp 安全区
+  if (mode === 'fg' || mode === 'mono') {
+    mark.setAttribute('transform', 'translate(512,512) scale(0.9) translate(-512,-512)');
+  }
+
+  if (mode === 'mono') {
+    cardBack.setAttribute('fill', '#fff');
+    cardFront.setAttribute('fill', '#fff');
+    cardFront.removeAttribute('stroke');
+    mark.setAttribute('mask', 'url(#gap)');
+  }
+</script>
+</body>
+</html>

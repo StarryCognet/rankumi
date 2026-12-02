@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin:0; padding:28px; background:#F3F2F7; font-family:"Segoe UI","Microsoft YaHei",sans-serif; }
+  .row { display:flex; gap:24px; align-items:flex-end; margin-bottom:26px; }
+  .g { display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .lb { font-size:11px; color:#777; }
+</style>
+</head>
+<body>
+<div class="row" id="r1"></div>
+<div class="row" id="r2"></div>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8265"/><stop offset="1" stop-color="#F24934"/></linearGradient>
+    <linearGradient id="am" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD977"/><stop offset="1" stop-color="#FFB02E"/></linearGradient>
+  </defs>
+  <symbol id="v1" viewBox="0 0 1024 1024">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <g fill="url(#am)">
+      <rect x="384" y="560" width="112" height="252" rx="42" transform="rotate(18 440 686)"/>
+      <rect x="528" y="560" width="112" height="252" rx="42" transform="rotate(-18 584 686)"/>
+    </g>
+    <circle cx="512" cy="398" r="228" fill="#fff"/>
+    <path d="M512 278l36 80 87 9-65 61 18 86-76-43-76 43 18-86-65-61 87-9z" fill="#F24934"/>
+  </symbol>
+  <symbol id="v2" viewBox="0 0 1024 1024">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <g fill="url(#am)">
+      <rect x="366" y="588" width="128" height="210" rx="52" transform="rotate(26 430 693)"/>
+      <rect x="530" y="588" width="128" height="210" rx="52" transform="rotate(-26 594 693)"/>
+    </g>
+    <circle cx="512" cy="392" r="236" fill="#fff"/>
+    <path d="M512 266l38 84 92 10-69 64 19 91-80-46-80 46 19-91-69-64 92-10z" fill="#F24934"/>
+  </symbol>
+  <symbol id="v3" viewBox="0 0 1024 1024">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <g fill="url(#am)">
+      <rect x="384" y="560" width="112" height="252" rx="42" transform="rotate(18 440 686)"/>
+      <rect x="528" y="560" width="112" height="252" rx="42" transform="rotate(-18 584 686)"/>
+    </g>
+    <circle cx="512" cy="398" r="228" fill="#fff"/>
+    <path d="M512 268c14 42 26 66 52 84-26 18-38 42-52 84-14-42-26-66-52-84 26-18 38-42 52-84zM512 486c10 30 18 46 38 58-20 12-28 28-38 58-10-30-18-46-38-58 20-12 28-28 38-58z" fill="#F24934"/>
+  </symbol>
+</svg>
+<script>
+  const sizes = [256, 48, 32];
+  const mk = (id, lb) => `<div class="g">${sizes.map(s => `<svg width="${s}" height="${s}" style="border-radius:${Math.round(s*0.22)}px" ><use href="#${id}"/></svg>`).join('')}<div class="lb">${lb}</div></div>`;
+  document.getElementById('r1').innerHTML = mk('v1', 'v1 现状') + mk('v2', 'v2 飘带更宽更短');
+  document.getElementById('r2').innerHTML = mk('v3', 'v3 四角星');
+</script>
+</body>
+</html>

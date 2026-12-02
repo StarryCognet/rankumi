@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -8,6 +10,7 @@ import '../breakpoints.dart';
 import '../glyphs.dart';
 import '../widgets/update_dialog.dart';
 import '../../state/app_state.dart';
+import '../pages/global_search_page.dart';
 import '../pages/home_page.dart';
 import '../pages/settings_page.dart';
 import '../pages/explore_tab.dart';
@@ -59,26 +62,38 @@ class _AppShellState extends State<AppShell> {
 
   void _openSettings() => _select(2);
 
+  void _openSearch() {
+    BaseNavigator.push<void>(context, const GlobalSearchPage());
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final wide = isExpandedWidth(constraints.maxWidth);
-        final content = _contentScaffold(context, showDock: !wide);
-        if (!wide) return content;
+        final width = constraints.maxWidth;
+        final wide = isExpandedWidth(width);
+        // 700–919 用图标侧栏，既保留桌面侧栏，又不把底部 Dock 拉满平板的宽度。
+        final rail = !wide && width >= kCompactBreakpoint;
+        final content = _contentScaffold(
+          context,
+          showDock: !wide && !rail,
+        );
+        if (!wide && !rail) return content;
         return Row(
           children: [
             NavigationSidebar(
               destinations: const [
                 SidebarDestination(glyph: AppGlyphs.home, label: '我的谱'),
-                SidebarDestination(glyph: AppGlyphs.explore, label: '探索'),
-                SidebarDestination(glyph: AppGlyphs.settings, label: '设置'),
+                SidebarDestination(glyph: AppGlyphs.explore, label: '发现'),
+                SidebarDestination(glyph: AppGlyphs.settings, label: '我的'),
               ],
               selectedIndex: _index,
-              expanded: _sidebarExpanded,
+              expanded: wide ? _sidebarExpanded : false,
               onSelected: _select,
-              onToggle: () =>
-                  setState(() => _sidebarExpanded = !_sidebarExpanded),
+              onToggle: wide
+                  ? () =>
+                        setState(() => _sidebarExpanded = !_sidebarExpanded)
+                  : null,
             ),
             Expanded(child: content),
           ],
@@ -88,55 +103,73 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _contentScaffold(BuildContext context, {required bool showDock}) {
-    return PrismScaffold(
-      bar: PreferredSize(
-        preferredSize: const Size.fromHeight(pageToolbarHeight),
-        child: _buildBar(context),
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+            _openSearch,
+        const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
+            _openSearch,
+      },
+      child: Focus(
+        autofocus: true,
+        child: PrismScaffold(
+          bar: PreferredSize(
+            preferredSize: const Size.fromHeight(pageToolbarHeight),
+            child: _buildBar(context),
+          ),
+          body: IndexedStack(
+            index: _index,
+            children: [
+              HomeTab(onOpenSettings: _openSettings),
+              if (_visited.contains(1))
+                ExploreTab(onOpenSettings: _openSettings)
+              else
+                const SizedBox.shrink(),
+              if (_visited.contains(2))
+                const SettingsTab()
+              else
+                const SizedBox.shrink(),
+            ],
+          ),
+          foot: showDock
+              ? NavigationDock(
+                  destinations: const [
+                    NavigationDockDestination(
+                      glyph: AppGlyphs.home,
+                      label: '我的谱',
+                    ),
+                    NavigationDockDestination(
+                      glyph: AppGlyphs.explore,
+                      label: '发现',
+                    ),
+                    NavigationDockDestination(
+                      glyph: AppGlyphs.settings,
+                      label: '我的',
+                    ),
+                  ],
+                  selectedIndex: _index,
+                  onSelected: _select,
+                )
+              : null,
+          footInset: showDock ? NavigationDock.insetOf(context) : 0,
+        ),
       ),
-      body: IndexedStack(
-        index: _index,
-        children: [
-          HomeTab(onOpenSettings: _openSettings),
-          if (_visited.contains(1))
-            ExploreTab(onOpenSettings: _openSettings)
-          else
-            const SizedBox.shrink(),
-          if (_visited.contains(2))
-            const SettingsTab()
-          else
-            const SizedBox.shrink(),
-        ],
-      ),
-      foot: showDock
-          ? NavigationDock(
-              destinations: const [
-                NavigationDockDestination(glyph: AppGlyphs.home, label: '我的谱'),
-                NavigationDockDestination(
-                  glyph: AppGlyphs.explore,
-                  label: '探索',
-                ),
-                NavigationDockDestination(
-                  glyph: AppGlyphs.settings,
-                  label: '设置',
-                ),
-              ],
-              selectedIndex: _index,
-              onSelected: _select,
-            )
-          : null,
-      footInset: showDock ? NavigationDock.insetOf(context) : 0,
     );
   }
 
   Widget _buildBar(BuildContext context) {
+    final search = IconButton(
+      tooltip: '搜索（Ctrl/⌘ + K）',
+      icon: const GlyphIcon(Glyphs.search, size: 20),
+      onPressed: _openSearch,
+    );
     switch (_index) {
       case 0:
-        // 首页的「新建谱」放在 Hero 里，标题栏不再放第二个重复入口。
-        return const AppBar(title: _BrandTitle());
+        return AppBar(title: const _BrandTitle(), actions: [search]);
       case 1:
-        return const AppBar(title: Text('探索'));
+        return AppBar(title: const Text('发现'), actions: [search]);
       default:
-        return const AppBar(title: Text('设置'));
+        return AppBar(title: const Text('我的'), actions: [search]);
     }
   }
 }
@@ -174,7 +207,7 @@ class _BrandTitle extends StatelessWidget {
           children: [
             Text('番谱', style: AppTextStyle.headline.of(context)),
             Text(
-              'Rankumi · 看过的番，终有一谱',
+              'Rankumi',
               style: AppTextStyle.caption2
                   .of(context)
                   .copyWith(color: scheme.onSurfaceVariant),

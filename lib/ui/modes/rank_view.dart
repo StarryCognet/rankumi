@@ -4,6 +4,7 @@ import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/constants.dart';
+import '../../core/cover_url.dart';
 import '../../data/cover_cache.dart';
 import '../../data/models/anime_ref.dart';
 import '../../data/models/board.dart';
@@ -133,6 +134,7 @@ class _Thumb extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = ref.coverUrl;
+    final cacheWidth = coverMemCacheWidth(context, 40);
     return ClipRRect(
       borderRadius: BorderRadius.circular(7),
       child: SizedBox(
@@ -142,9 +144,9 @@ class _Thumb extends StatelessWidget {
             ? CoverPlaceholder(title: ref.displayTitle)
             : CachedNetworkImage(
                 cacheManager: rankumiCacheManager,
-                imageUrl: url,
+                imageUrl: coverUrlForWidth(url, cacheWidth),
                 fit: BoxFit.cover,
-                memCacheWidth: coverMemCacheWidth(context, 40),
+                memCacheWidth: cacheWidth,
                 httpHeaders: const {
                   'User-Agent': kUserAgent,
                   'Referer': kBilibiliReferer,

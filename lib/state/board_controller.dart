@@ -41,7 +41,9 @@ class BoardController extends ChangeNotifier {
 
   void _pushUndo() {
     _undoStack.add(board.copy());
-    if (_undoStack.length > 60) _undoStack.removeAt(0);
+    // 大谱每一步都保存整张 Board 的轻量副本；把栈深减半，避免低端机内存吃紧。
+    final limit = board.items.length > 300 ? 30 : 60;
+    if (_undoStack.length > limit) _undoStack.removeAt(0);
     _redoStack.clear();
   }
 
@@ -60,7 +62,11 @@ class BoardController extends ChangeNotifier {
   void _scheduleSave() {
     _saveTimer?.cancel();
     final revision = _saveRevision;
-    _saveTimer = Timer(const Duration(milliseconds: 500), () async {
+    // 低端机把自动保存间隔拉长，减少 JSON 编码 + SQLite 写入的抖动。
+    final delay = app.performanceMode
+        ? const Duration(milliseconds: 1200)
+        : const Duration(milliseconds: 500);
+    _saveTimer = Timer(delay, () async {
       if (_disposed) return;
       try {
         await app.saveBoard(board, notify: false);

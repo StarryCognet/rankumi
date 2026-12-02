@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin:0; padding:26px; background:#F3F2F7; font-family:"Segoe UI","Microsoft YaHei",sans-serif; }
+  .row { display:flex; gap:26px; align-items:flex-end; margin-bottom:22px; }
+  .g { display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .lb { font-size:11px; color:#777; }
+</style>
+</head>
+<body>
+<div class="row" id="r"></div>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8265"/><stop offset="1" stop-color="#F24934"/></linearGradient>
+    <linearGradient id="am" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD977"/><stop offset="1" stop-color="#FFB02E"/></linearGradient>
+  </defs>
+  <symbol id="cur" viewBox="0 0 1024 1024">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <g fill="url(#am)">
+      <rect x="366" y="588" width="128" height="210" rx="52" transform="rotate(26 430 693)"/>
+      <rect x="530" y="588" width="128" height="210" rx="52" transform="rotate(-26 594 693)"/>
+    </g>
+    <circle cx="512" cy="392" r="236" fill="#fff"/>
+    <path d="M512 266l38 84 92 10-69 64 19 91-80-46-80 46 19-91-69-64 92-10z" fill="#F24934"/>
+  </symbol>
+  <symbol id="rib" viewBox="0 0 1024 1024">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <g fill="url(#am)">
+      <path d="M392 540 L500 540 C 494 620 486 700 478 764 L 450 726 L 418 766 C 404 692 396 612 392 540 Z"/>
+      <path d="M632 540 L524 540 C 530 620 538 700 546 764 L 574 726 L 606 766 C 620 692 628 612 632 540 Z"/>
+    </g>
+    <circle cx="512" cy="392" r="232" fill="#fff"/>
+    <path d="M512 266l38 84 92 10-69 64 19 91-80-46-80 46 19-91-69-64 92-10z" fill="#F24934"/>
+  </symbol>
+</svg>
+<script>
+  const sizes = [256, 48, 32];
+  const mk = (id, lb) => `<div class="g">${sizes.map(s => `<svg width="${s}" height="${s}" style="border-radius:${Math.round(s*0.22)}px"><use href="#${id}"/></svg>`).join('')}<div class="lb">${lb}</div></div>`;
+  document.getElementById('r').innerHTML = mk('cur', '现状：圆头飘带') + mk('rib', '新版：燕尾飘带');
+</script>
+</body>
+</html>

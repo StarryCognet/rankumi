@@ -16,6 +16,12 @@ class SettingsRepository {
   /// 手动代理，例如 `127.0.0.1:7890`；空字符串表示跟随系统。
   static const String proxyRules = 'proxy_rules';
 
+  /// 首页新手引导是否已关闭。
+  static const String homeGuideDismissed = 'home_guide_dismissed';
+
+  /// 低端机性能模式：关闭动画、收紧图片缓存、降低大谱首屏渲染量。
+  static const String performanceMode = 'performance_mode';
+
   /// 示例谱只种一次：用户删光所有谱后，重启不应再自动出现。
   static const String demoSeeded = 'demo_seeded';
   static const String clientId = 'bangumi_client_id';

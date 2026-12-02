@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/constants.dart';
+import '../../core/cover_url.dart';
 import '../../data/cover_cache.dart';
 import 'poster_card.dart';
 
@@ -28,11 +29,12 @@ class BangumiImage extends StatelessWidget {
     final placeholder = CoverPlaceholder(title: placeholderText);
     if (value.isEmpty) return placeholder;
     final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cacheWidth = (logicalWidth * dpr).round().clamp(80, 1000);
     return CachedNetworkImage(
       cacheManager: rankumiCacheManager,
-      imageUrl: value,
+      imageUrl: coverUrlForWidth(value, cacheWidth),
       fit: fit,
-      memCacheWidth: (logicalWidth * dpr).round().clamp(80, 1000),
+      memCacheWidth: cacheWidth,
       httpHeaders: const {
         'User-Agent': kUserAgent,
         'Referer': kBilibiliReferer,

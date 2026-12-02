@@ -1,11 +1,13 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/platform.dart';
 import '../../data/models/board.dart';
 import '../../state/board_controller.dart';
 import '../breakpoints.dart';
+import '../glyphs.dart';
 import '../widgets/drag_auto_scroll.dart';
 import '../widgets/item_sheet.dart';
 import '../widgets/poster_card.dart';
@@ -37,6 +39,9 @@ class ScoreView extends StatefulWidget {
 class _ScoreViewState extends State<ScoreView> {
   final _scrollController = ScrollController();
   final _viewportKey = GlobalKey();
+  final _collapsed = <int>{};
+  final _expandedGroups = <int>{};
+  bool _onlyUnrated = false;
   late final _autoScroll = DragAutoScroller(
     controller: _scrollController,
     viewportKey: _viewportKey,
@@ -49,17 +54,24 @@ class _ScoreViewState extends State<ScoreView> {
     super.dispose();
   }
 
+  void _toggleCollapsed(int rate) {
+    setState(() {
+      if (!_collapsed.remove(rate)) _collapsed.add(rate);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final board = widget.controller.board;
     final groups = <_ScoreGroupData>[
       for (var rate = 10; rate >= 1; rate--)
-        _ScoreGroupData(
-          rate: rate,
-          items: board.items
-              .where((item) => item.effectiveRate == rate)
-              .toList(),
-        ),
+        if (!_onlyUnrated)
+          _ScoreGroupData(
+            rate: rate,
+            items: board.items
+                .where((item) => item.effectiveRate == rate)
+                .toList(),
+          ),
       _ScoreGroupData(
         rate: 0,
         items: board.items.where((item) => item.effectiveRate == 0).toList(),
@@ -67,12 +79,55 @@ class _ScoreViewState extends State<ScoreView> {
     ];
     final scheme = context.colorScheme;
     final compact = isCompactWidth(MediaQuery.sizeOf(context).width);
+    final cap = widget.controller.app.performanceMode
+        ? 12
+        : (board.items.length > 300
+              ? 20
+              : (board.items.length > 150 ? 32 : 1 << 30));
+    final limited = cap < (1 << 30);
     return ListView(
       key: _viewportKey,
       controller: _scrollController,
       scrollCacheExtent: const ScrollCacheExtent.pixels(600),
       padding: EdgeInsets.fromLTRB(14, 4, 14, context.bottomInset + 24),
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Chip(
+                label: '只看未评分',
+                selected: _onlyUnrated,
+                onPressed: () =>
+                    setState(() => _onlyUnrated = !_onlyUnrated),
+              ),
+              TextButton(
+                onPressed: () => setState(_collapsed.clear),
+                child: const Text('全部展开'),
+              ),
+              TextButton(
+                onPressed: () => setState(() {
+                  _collapsed
+                    ..clear()
+                    ..addAll([
+                      for (var rate = 10; rate >= 0; rate--) rate,
+                    ]);
+                }),
+                child: const Text('全部收起'),
+              ),
+              if (limited)
+                Text(
+                  '大谱模式：每组先显示 $cap 部',
+                  style: AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: scheme.primary),
+                ),
+            ],
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
           child: Text(
@@ -90,6 +145,12 @@ class _ScoreViewState extends State<ScoreView> {
             autoScroll: _autoScroll,
             group: group,
             cardWidth: compact ? 72 : 86,
+            collapsed: _collapsed.contains(group.rate),
+            onToggle: () => _toggleCollapsed(group.rate),
+            maxCards: cap,
+            expanded: _expandedGroups.contains(group.rate),
+            onShowMore: () =>
+                setState(() => _expandedGroups.add(group.rate)),
           ),
       ],
     );
@@ -110,12 +171,22 @@ class _ScoreGroup extends StatelessWidget {
     required this.autoScroll,
     required this.group,
     required this.cardWidth,
+    required this.collapsed,
+    required this.onToggle,
+    required this.maxCards,
+    required this.expanded,
+    required this.onShowMore,
   });
 
   final BoardController controller;
   final DragAutoScroller autoScroll;
   final _ScoreGroupData group;
   final double cardWidth;
+  final bool collapsed;
+  final VoidCallback onToggle;
+  final int maxCards;
+  final bool expanded;
+  final VoidCallback onShowMore;
 
   String get _label => group.rate == 0 ? '未评分' : '${group.rate} 分';
 
@@ -189,6 +260,9 @@ class _ScoreGroup extends StatelessWidget {
       );
     }
 
+    final visibleItems = expanded
+        ? group.items
+        : group.items.take(maxCards).toList();
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Surface(
@@ -199,78 +273,119 @@ class _ScoreGroup extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 9,
-                    height: 18,
-                    decoration: BoxDecoration(
-                      color: color,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    _label,
-                    style: AppTextStyle.subheadline.of(
-                      context,
-                      emphasized: true,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '${group.items.length} 部',
-                    style: AppTextStyle.caption1
-                        .of(context)
-                        .copyWith(color: scheme.onSurfaceVariant),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              DragTarget<String>(
-                onWillAcceptWithDetails: (details) =>
-                    controller.board.itemByKey(details.data) != null,
-                onAcceptWithDetails: (details) => controller.moveItemToRate(
-                  details.data,
-                  group.rate == 0 ? null : group.rate,
-                  group.items.length,
-                ),
-                builder: (context, candidate, rejected) {
-                  return AnimatedContainer(
-                    duration: const Duration(milliseconds: 120),
-                    width: double.infinity,
-                    constraints: const BoxConstraints(minHeight: 56),
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: candidate.isNotEmpty
-                          ? scheme.primary.withValues(alpha: 0.08)
-                          : const Color(0x00000000),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: candidate.isNotEmpty
-                            ? scheme.primary.withValues(alpha: 0.5)
-                            : const Color(0x00000000),
+              GestureDetector(
+                onTap: onToggle,
+                behavior: HitTestBehavior.opaque,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 9,
+                      height: 18,
+                      decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: BorderRadius.circular(4),
                       ),
                     ),
-                    child: Wrap(
-                      spacing: 10,
-                      runSpacing: 12,
-                      children: [
-                        for (var i = 0; i < group.items.length; i++)
-                          _ScoreCard(
-                            key: ValueKey(group.items[i].ref.key),
-                            controller: controller,
-                            autoScroll: autoScroll,
-                            item: group.items[i],
-                            index: i,
-                            rate: group.rate,
-                            width: cardWidth,
-                          ),
-                      ],
+                    const SizedBox(width: 8),
+                    Text(
+                      _label,
+                      style: AppTextStyle.subheadline.of(
+                        context,
+                        emphasized: true,
+                      ),
                     ),
-                  );
-                },
+                    const SizedBox(width: 6),
+                    Text(
+                      '${group.items.length} 部',
+                      style: AppTextStyle.caption1
+                          .of(context)
+                          .copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                    const Spacer(),
+                    GlyphIcon(
+                      collapsed ? AppGlyphs.down : AppGlyphs.up,
+                      size: 14,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(height: 10),
+              if (collapsed)
+                GestureDetector(
+                  onTap: onToggle,
+                  behavior: HitTestBehavior.opaque,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Text(
+                      '已收起 ${group.items.length} 部 · 点标题展开',
+                      style: AppTextStyle.caption1
+                          .of(context)
+                          .copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+                )
+              else
+                DragTarget<String>(
+                  onWillAcceptWithDetails: (details) =>
+                      controller.board.itemByKey(details.data) != null,
+                  onAcceptWithDetails: (details) => controller.moveItemToRate(
+                    details.data,
+                    group.rate == 0 ? null : group.rate,
+                    group.items.length,
+                  ),
+                  builder: (context, candidate, rejected) {
+                    return AnimatedContainer(
+                      duration: const Duration(milliseconds: 120),
+                      width: double.infinity,
+                      constraints: const BoxConstraints(minHeight: 56),
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: candidate.isNotEmpty
+                            ? scheme.primary.withValues(alpha: 0.08)
+                            : const Color(0x00000000),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: candidate.isNotEmpty
+                              ? scheme.primary.withValues(alpha: 0.5)
+                              : const Color(0x00000000),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 12,
+                            children: [
+                              for (var i = 0; i < visibleItems.length; i++)
+                                _ScoreCard(
+                                  key: ValueKey(visibleItems[i].ref.key),
+                                  controller: controller,
+                                  autoScroll: autoScroll,
+                                  item: visibleItems[i],
+                                  index: i,
+                                  rate: group.rate,
+                                  width: cardWidth,
+                                ),
+                            ],
+                          ),
+                          if (visibleItems.length < group.items.length)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: TextButton(
+                                onPressed: onShowMore,
+                                child: Text(
+                                  '显示全部 ${group.items.length} 部'
+                                  '（还有 ${group.items.length - visibleItems.length} 部）',
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
             ],
           ),
         ),

@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Rankumi 图标方案</title>
+<style>
+  :root { --ink:#17151E; --coral:#FF7A59; --amber:#FFC857; --paper:#F4F1EC; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--paper); color:#1b1b20;
+         font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; }
+  header { padding:36px 48px 10px; }
+  h1 { margin:0 0 6px; font-size:26px; letter-spacing:.5px; }
+  .sub { color:#6b6577; font-size:14px; }
+  .chips { margin-top:14px; display:flex; gap:10px; }
+  .chip { display:flex; align-items:center; gap:7px; font-size:12px; color:#4a4456;
+          background:#fff; border-radius:999px; padding:5px 12px 5px 6px; }
+  .dot { width:16px; height:16px; border-radius:50%; }
+  .grid { display:grid; grid-template-columns: 300px 1fr; gap:0; }
+  main { padding:12px 48px 48px; display:flex; flex-direction:column; gap:18px; }
+  .card { display:grid; grid-template-columns: 260px 1fr; gap:34px; background:#fff;
+          border-radius:22px; padding:26px 30px; box-shadow:0 1px 0 rgba(0,0,0,.05); }
+  .hero { width:232px; height:232px; }
+  .sizes { display:flex; align-items:flex-end; gap:26px; padding:6px 0 2px; }
+  .sizes figure { margin:0; text-align:center; }
+  .sizes figcaption { font-size:11px; color:#8a8496; margin-top:8px; }
+  .sizes .dark { background:#2A2733; border-radius:14px; padding:8px; display:flex; align-items:center; justify-content:center; }
+  h2 { margin:0 0 6px; font-size:17px; }
+  .idea { margin:0 0 4px; font-size:13px; color:#55506a; }
+  .tag { display:inline-block; font-size:11px; color:#fff; background:#2b2733;
+         border-radius:6px; padding:2px 8px; margin-right:6px; vertical-align:2px; }
+  .note { font-size:12px; color:#8a8496; margin-top:10px; }
+  .row { display:flex; gap:22px; align-items:flex-start; }
+  .mono { display:flex; gap:14px; align-items:center; }
+  .mono .sq { width:44px; height:44px; border-radius:11px; background:var(--ink);
+              display:flex; align-items:center; justify-content:center; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="gInk" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2A2534"/><stop offset="1" stop-color="#121017"/>
+    </linearGradient>
+    <linearGradient id="gCoral" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FF925F"/><stop offset="1" stop-color="#FF5F4D"/>
+    </linearGradient>
+    <linearGradient id="gAmber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFD977"/><stop offset="1" stop-color="#FFB53C"/>
+    </linearGradient>
+    <linearGradient id="gRamp" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFF4EA" stop-opacity=".38"/>
+      <stop offset=".5" stop-color="#FFB07E"/>
+      <stop offset="1" stop-color="#FF5F4D"/>
+    </linearGradient>
+  </defs>
+
+  <!-- A 榜首台 -->
+  <symbol id="a" viewBox="0 0 1024 1024">
+    <rect width="1024" height="1024" rx="224" fill="url(#gInk)"/>
+    <rect x="228" y="440" width="148" height="300" rx="74" fill="#FFF4EA" opacity=".92"/>
+    <rect x="438" y="292" width="148" height="448" rx="74" fill="url(#gCoral)"/>
+    <rect x="648" y="520" width="148" height="220" rx="74" fill="#FFF4EA" opacity=".40"/>
+  </symbol>
+
+  <!-- B 阶梯 -->
+  <symbol id="b" viewBox="0 0 1024 1024">
+    <rect width="1024" height="1024" rx="224" fill="url(#gInk)"/>
+    <rect x="182" y="622" width="190" height="190" rx="52" fill="#FFF4EA" opacity=".34"/>
+    <rect x="427" y="397" width="190" height="190" rx="52" fill="#FFA871"/>
+    <rect x="672" y="172" width="190" height="190" rx="52" fill="url(#gCoral)"/>
+  </symbol>
+
+  <!-- C 番卡对决 -->
+  <symbol id="c" viewBox="0 0 1024 1024">
+    <rect width="1024" height="1024" rx="224" fill="url(#gInk)"/>
+    <g transform="rotate(-11 470 520)">
+      <rect x="262" y="282" width="386" height="470" rx="74" fill="url(#gAmber)"/>
+    </g>
+    <g transform="rotate(9 566 540)">
+      <rect x="398" y="248" width="386" height="470" rx="74" fill="url(#gCoral)"
+            stroke="#17151E" stroke-width="26"/>
+    </g>
+  </symbol>
+
+  <!-- D S 谱带 -->
+  <symbol id="d" viewBox="0 0 1024 1024">
+    <rect width="1024" height="1024" rx="224" fill="url(#gInk)"/>
+    <rect x="316" y="244" width="392" height="124" rx="62" fill="url(#gCoral)"/>
+    <rect x="316" y="244" width="124" height="330" rx="62" fill="url(#gCoral)"/>
+    <rect x="316" y="450" width="392" height="124" rx="62" fill="url(#gAmber)"/>
+    <rect x="584" y="450" width="124" height="330" rx="62" fill="url(#gAmber)"/>
+    <rect x="316" y="656" width="392" height="124" rx="62" fill="#FFF4EA" opacity=".92"/>
+  </symbol>
+
+  <!-- E 谱线 -->
+  <symbol id="e" viewBox="0 0 1024 1024">
+    <rect width="1024" height="1024" rx="224" fill="url(#gInk)"/>
+    <rect x="214" y="334" width="596" height="26" rx="13" fill="#FFF4EA" opacity=".28"/>
+    <rect x="214" y="499" width="596" height="26" rx="13" fill="#FFF4EA" opacity=".55"/>
+    <rect x="214" y="664" width="596" height="26" rx="13" fill="#FFF4EA" opacity=".88"/>
+    <circle cx="512" cy="512" r="118" fill="url(#gCoral)"/>
+  </symbol>
+</svg>
+
+<header>
+  <h1>Rankumi · 番谱 — 图标方向</h1>
+  <div class="sub">深墨底 + 珊瑚渐变；每个方案都给出 232px 大图，以及 96 / 64 / 48 / 32px 的实际观感</div>
+  <div class="chips">
+    <span class="chip"><span class="dot" style="background:#17151E"></span>墨 #17151E</span>
+    <span class="chip"><span class="dot" style="background:#FF7A59"></span>珊瑚 #FF7A59</span>
+    <span class="chip"><span class="dot" style="background:#FFC857"></span>琥珀 #FFC857</span>
+    <span class="chip"><span class="dot" style="background:#FFF4EA"></span>奶白 #FFF4EA</span>
+  </div>
+</header>
+
+<main>
+  <div class="card">
+    <svg class="hero" viewBox="0 0 1024 1024"><use href="#a"/></svg>
+    <div>
+      <h2><span class="tag">A</span>榜首台</h2>
+      <p class="idea">三根圆头竖条，中间最高、渐变最亮 = 「排出来的第一名」。语义最直白，缩到 32px 仍能一眼认出是榜单。</p>
+      <div class="sizes">
+        <figure><svg width="96" height="96" viewBox="0 0 1024 1024"><use href="#a"/></svg><figcaption>96</figcaption></figure>
+        <figure><svg width="64" height="64" viewBox="0 0 1024 1024"><use href="#a"/></svg><figcaption>64</figcaption></figure>
+        <figure><div class="dark"><svg width="48" height="48" viewBox="0 0 1024 1024"><use href="#a"/></svg></div><figcaption>48</figcaption></figure>
+        <figure><div class="dark"><svg width="32" height="32" viewBox="0 0 1024 1024"><use href="#a"/></svg></div><figcaption>32</figcaption></figure>
+      </div>
+      <p class="note">风险：柱状图/信号格既视感偏强，容易像数据统计类工具。</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <svg class="hero" viewBox="0 0 1024 1024"><use href="#b"/></svg>
+    <div>
+      <h2><span class="tag">B</span>阶梯</h2>
+      <p class="idea">三级台阶向右上爬升，颜色同步变亮：把「档位」变成可以走上去的台阶，和分级视图的视觉语言一致。</p>
+      <div class="sizes">
+        <figure><svg width="96" height="96" viewBox="0 0 1024 1024"><use href="#b"/></svg><figcaption>96</figcaption></figure>
+        <figure><svg width="64" height="64" viewBox="0 0 1024 1024"><use href="#b"/></svg><figcaption>64</figcaption></figure>
+        <figure><div class="dark"><svg width="48" height="48" viewBox="0 0 1024 1024"><use href="#b"/></svg></div><figcaption>48</figcaption></figure>
+        <figure><div class="dark"><svg width="32" height="32" viewBox="0 0 1024 1024"><use href="#b"/></svg></div><figcaption>32</figcaption></figure>
+      </div>
+      <p class="note">风险：三方块斜排容易被读成「图库 / 相册」或网格类图标（TierMaker 也是网格）。</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <svg class="hero" viewBox="0 0 1024 1024"><use href="#c"/></svg>
+    <div>
+      <h2><span class="tag">C</span>番卡对决</h2>
+      <p class="idea">两张倾斜的封面卡叠在一起、互相压住：收藏 + 两两对决。最像「番」，也保留了封面拼贴的首页记忆点。</p>
+      <div class="sizes">
+        <figure><svg width="96" height="96" viewBox="0 0 1024 1024"><use href="#c"/></svg><figcaption>96</figcaption></figure>
+        <figure><svg width="64" height="64" viewBox="0 0 1024 1024"><use href="#c"/></svg><figcaption>64</figcaption></figure>
+        <figure><div class="dark"><svg width="48" height="48" viewBox="0 0 1024 1024"><use href="#c"/></svg></div><figcaption>48</figcaption></figure>
+        <figure><div class="dark"><svg width="32" height="32" viewBox="0 0 1024 1024"><use href="#c"/></svg></div><figcaption>32</figcaption></figure>
+      </div>
+      <p class="note">风险：叠卡是通用图形（相册/照片/卡片类），不看名字不知道和排名有关。</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <svg class="hero" viewBox="0 0 1024 1024"><use href="#d"/></svg>
+    <div>
+      <h2><span class="tag">D</span>S 谱带</h2>
+      <p class="idea">用三条档位色带拼出字母 S：既是「S 级」，也是「分级」。图标自带品类信号，别人一看就知道是分级/排名工具。</p>
+      <div class="sizes">
+        <figure><svg width="96" height="96" viewBox="0 0 1024 1024"><use href="#d"/></svg><figcaption>96</figcaption></figure>
+        <figure><svg width="64" height="64" viewBox="0 0 1024 1024"><use href="#d"/></svg><figcaption>64</figcaption></figure>
+        <figure><div class="dark"><svg width="48" height="48" viewBox="0 0 1024 1024"><use href="#d"/></svg></div><figcaption>48</figcaption></figure>
+        <figure><div class="dark"><svg width="32" height="32" viewBox="0 0 1024 1024"><use href="#d"/></svg></div><figcaption>32</figcaption></figure>
+      </div>
+      <p class="note">风险：块状 S 在极小尺寸要保证色带之间的缝不被糊掉；字母类图标也需要和实际字形区分开。</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <svg class="hero" viewBox="0 0 1024 1024"><use href="#e"/></svg>
+    <div>
+      <h2><span class="tag">E</span>谱线</h2>
+      <p class="idea">三条谱线 + 一枚珊瑚音符：直接取中文名「番谱」的「谱」，最文雅，放在应用列表里气质和其他追番工具区分明显。</p>
+      <div class="sizes">
+        <figure><svg width="96" height="96" viewBox="0 0 1024 1024"><use href="#e"/></svg><figcaption>96</figcaption></figure>
+        <figure><svg width="64" height="64" viewBox="0 0 1024 1024"><use href="#e"/></svg><figcaption>64</figcaption></figure>
+        <figure><div class="dark"><svg width="48" height="48" viewBox="0 0 1024 1024"><use href="#e"/></svg></div><figcaption>48</figcaption></figure>
+        <figure><div class="dark"><svg width="32" height="32" viewBox="0 0 1024 1024"><use href="#e"/></svg></div><figcaption>32</figcaption></figure>
+      </div>
+      <p class="note">风险：谱线 + 音符会被误认成音乐/听歌应用，和「追番 + 排名」的关联要靠名字补。</p>
+    </div>
+  </div>
+</main>
+</body>
+</html>

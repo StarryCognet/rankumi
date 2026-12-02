@@ -36,11 +36,18 @@ class RankumiApp extends StatelessWidget {
       supportedLocales: const [Locale('zh', 'CN')],
       localizationsDelegates: const [RankumiLocalizations.delegate],
       builder: (context, child) {
-        final size = MediaQuery.sizeOf(context);
-        return ViewScope(
-          size: size,
-          isMobile: isCompactWidth(size.width),
-          child: child!,
+        final media = MediaQuery.of(context);
+        final size = media.size;
+        return MediaQuery(
+          data: media.copyWith(
+            disableAnimations:
+                media.disableAnimations || app.performanceMode,
+          ),
+          child: ViewScope(
+            size: size,
+            isMobile: isCompactWidth(size.width),
+            child: child!,
+          ),
         );
       },
       home: const AppShell(),

@@ -6,6 +6,8 @@ import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
+import '../../core/cover_url.dart';
+import '../../core/debouncer.dart';
 import '../../data/cover_cache.dart';
 import '../../core/errors.dart';
 import '../../data/models/anime_ref.dart';
@@ -54,6 +56,7 @@ class _LibraryPageState extends State<LibraryPage> {
   final _collectionFilter = TextEditingController();
   final _biliFilter = TextEditingController();
   final _search = TextEditingController();
+  final _filterDebounce = Debouncer();
 
   int _tab = 0;
   int _statusIndex = 2; // 0 全部、1 想看、2 看过、3 在看、4 搁置、5 抛弃
@@ -117,7 +120,7 @@ class _LibraryPageState extends State<LibraryPage> {
     if (widget.openBiliFollows) _biliMode = 1;
     final app = context.read<AppState>();
     _username.text = app.webSession.username ?? app.username ?? '';
-    if (app.webSession.isLoggedIn && _tab == 0) {
+    if (_tab == 0 && (app.webSession.isLoggedIn || _username.text.trim().isNotEmpty)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _loadCollections();
       });
@@ -136,6 +139,7 @@ class _LibraryPageState extends State<LibraryPage> {
     _biliFilter.dispose();
     _followFilter.dispose();
     _search.dispose();
+    _filterDebounce.dispose();
     super.dispose();
   }
 
@@ -655,29 +659,45 @@ class _LibraryPageState extends State<LibraryPage> {
                 ),
               ],
               const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    for (var i = 0; i < _statusLabels.length; i++)
-                      Chip(
-                        label: _statusLabels[i],
-                        selected: _statusIndex == i,
-                        onPressed: () => _setStatus(i),
-                      ),
-                  ],
-                ),
+              Row(
+                children: [
+                  PopupAnchor(
+                    targetBuilder: (open) => OutlinedButton.icon(
+                      onPressed: open,
+                      icon: const GlyphIcon(AppGlyphs.list, size: 15),
+                      label: Text('状态：${_statusLabels[_statusIndex]}'),
+                    ),
+                    popupBuilder: (_) => PopupMenu(
+                      items: [
+                        for (var i = 0; i < _statusLabels.length; i++)
+                          PopupMenuItem(
+                            label: _statusLabels[i],
+                            checked: _statusIndex == i,
+                            onPressed: () => _setStatus(i),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: '刷新收藏',
+                    icon: const GlyphIcon(AppGlyphs.refresh, size: 20),
+                    onPressed: _collectionLoading
+                        ? null
+                        : () => _loadCollections(force: true),
+                  ),
+                ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Row(
                 children: [
                   Expanded(
                     child: SearchField(
                       controller: _collectionFilter,
                       hintText: '在已加载的收藏里过滤标题',
-                      onChanged: (_) => setState(() {}),
+                      onChanged: (_) => _filterDebounce.run(() {
+                        if (mounted) setState(() {});
+                      }),
                     ),
                   ),
                   const SizedBox(width: 4),
@@ -685,14 +705,7 @@ class _LibraryPageState extends State<LibraryPage> {
                     onPressed: visible.isEmpty
                         ? null
                         : () => _selectAll(visible),
-                    child: const Text('全选已加载'),
-                  ),
-                  const SizedBox(width: 4),
-                  FilledButton(
-                    onPressed: _collectionLoading
-                        ? null
-                        : () => _loadCollections(force: true),
-                    child: Text(_collectionLoading ? '加载中…' : '加载收藏'),
+                    child: const Text('全选'),
                   ),
                 ],
               ),
@@ -811,16 +824,10 @@ class _LibraryPageState extends State<LibraryPage> {
                     child: SearchField(
                       controller: _biliFilter,
                       hintText: '在已加载的番剧里过滤标题',
-                      onChanged: (_) => setState(() {}),
+                      onChanged: (_) => _filterDebounce.run(() {
+                        if (mounted) setState(() {});
+                      }),
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  TextButton(
-                    onPressed:
-                        _biliBulkLoading || _biliLoading || _biliItems.isEmpty
-                        ? null
-                        : _selectAllBili,
-                    child: Text(_biliBulkLoading ? '全选中…' : '全选全部'),
                   ),
                   const SizedBox(width: 4),
                   TonalButton(
@@ -835,28 +842,6 @@ class _LibraryPageState extends State<LibraryPage> {
               const SizedBox(height: 6),
               Row(
                 children: [
-                  Expanded(
-                    child: activeGroups.isEmpty
-                        ? Text(
-                            '按类型 / 地区 / 年份 / 风格筛选，结果来自 B 站官方索引。',
-                            style: AppTextStyle.caption2
-                                .of(context)
-                                .copyWith(color: scheme.onSurfaceVariant),
-                          )
-                        : Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            children: [
-                              for (final (group, option) in activeGroups)
-                                Chip(
-                                  label: '${group.name}：${option.name}',
-                                  selected: true,
-                                  onPressed: _openBiliFilter,
-                                ),
-                            ],
-                          ),
-                  ),
-                  const SizedBox(width: 6),
                   PopupAnchor(
                     targetBuilder: (open) => OutlinedButton.icon(
                       onPressed: open,
@@ -892,22 +877,53 @@ class _LibraryPageState extends State<LibraryPage> {
                       ],
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  TonalButton(
-                    glyph: AppGlyphs.refresh,
-                    label: _biliLoading
-                        ? '加载中…'
-                        : (_biliItems.isEmpty ? '加载索引' : '刷新'),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: activeGroups.isEmpty
+                        ? Text(
+                            'B 站官方索引',
+                            style: AppTextStyle.caption2
+                                .of(context)
+                                .copyWith(color: scheme.onSurfaceVariant),
+                          )
+                        : SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                for (final (group, option) in activeGroups)
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 6),
+                                    child: Chip(
+                                      label: '${group.name}：${option.name}',
+                                      selected: true,
+                                      onPressed: _openBiliFilter,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                  ),
+                  const SizedBox(width: 4),
+                  TextButton(
+                    onPressed:
+                        _biliBulkLoading || _biliLoading || _biliItems.isEmpty
+                        ? null
+                        : _selectAllBili,
+                    child: Text(_biliBulkLoading ? '全选中…' : '全选'),
+                  ),
+                  IconButton(
+                    tooltip: _biliItems.isEmpty ? '加载索引' : '刷新索引',
+                    icon: const GlyphIcon(AppGlyphs.refresh, size: 20),
                     onPressed: _biliLoading || _biliBulkLoading
                         ? null
                         : () => _loadBili(force: true),
                   ),
-                  if (_biliBulkLoading) ...[
-                    const SizedBox(width: 12),
+                ],
+              ),
+              if (_biliBulkLoading) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
                     Expanded(
                       child: LinearProgressIndicator(
                         value: _biliTotal <= 0
@@ -925,8 +941,8 @@ class _LibraryPageState extends State<LibraryPage> {
                           .copyWith(color: scheme.onSurfaceVariant),
                     ),
                   ],
-                ],
-              ),
+                ),
+              ],
             ],
           ),
         ),
@@ -1194,7 +1210,9 @@ class _LibraryPageState extends State<LibraryPage> {
                     child: SearchField(
                       controller: _followFilter,
                       hintText: '在已加载的追番里过滤标题',
-                      onChanged: (_) => setState(() {}),
+                      onChanged: (_) => _filterDebounce.run(() {
+                        if (mounted) setState(() {});
+                      }),
                     ),
                   ),
                   const SizedBox(width: 4),
@@ -1584,11 +1602,12 @@ class _LibraryCover extends StatelessWidget {
     if (url == null || url.isEmpty) {
       return CoverPlaceholder(title: ref.displayTitle);
     }
+    final cacheWidth = coverMemCacheWidth(context, 168);
     return CachedNetworkImage(
       cacheManager: rankumiCacheManager,
-      imageUrl: url,
+      imageUrl: coverUrlForWidth(url, cacheWidth),
       fit: BoxFit.cover,
-      memCacheWidth: coverMemCacheWidth(context, 168),
+      memCacheWidth: cacheWidth,
       httpHeaders: const {
         'User-Agent': kUserAgent,
         'Referer': kBilibiliReferer,

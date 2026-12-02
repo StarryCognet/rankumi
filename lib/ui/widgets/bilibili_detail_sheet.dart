@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants.dart';
+import '../../core/cover_url.dart';
 import '../../data/cover_cache.dart';
 import '../../data/models/anime_ref.dart';
 import '../../data/sources/bilibili_api.dart';
@@ -213,11 +214,12 @@ class _Cover extends StatelessWidget {
     if (url == null || url.isEmpty) {
       return CoverPlaceholder(title: ref.displayTitle);
     }
+    final cacheWidth = coverMemCacheWidth(context, 96);
     return CachedNetworkImage(
       cacheManager: rankumiCacheManager,
-      imageUrl: url,
+      imageUrl: coverUrlForWidth(url, cacheWidth),
       fit: BoxFit.cover,
-      memCacheWidth: coverMemCacheWidth(context, 96),
+      memCacheWidth: cacheWidth,
       httpHeaders: const {
         'User-Agent': kUserAgent,
         'Referer': kBilibiliReferer,

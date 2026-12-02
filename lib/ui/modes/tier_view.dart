@@ -25,8 +25,13 @@ class TierView extends StatefulWidget {
 }
 
 class _TierViewState extends State<TierView> {
+  static const _unassignedKey = '__unassigned__';
+
   final _scrollController = ScrollController();
   final _viewportKey = GlobalKey();
+  final _collapsed = <String>{};
+  final _expandedGroups = <String>{};
+  bool _onlyUnassigned = false;
   late final _autoScroll = DragAutoScroller(
     controller: _scrollController,
     viewportKey: _viewportKey,
@@ -39,16 +44,72 @@ class _TierViewState extends State<TierView> {
     super.dispose();
   }
 
+  void _toggleCollapsed(String key) {
+    setState(() {
+      if (!_collapsed.remove(key)) _collapsed.add(key);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final board = widget.controller.board;
     final compact = isCompactWidth(MediaQuery.sizeOf(context).width);
+    final scheme = context.colorScheme;
+    // 大谱/低端机：每组先只构建少量卡片，避免一次建出几百个 Draggable。
+    final cap = widget.controller.app.performanceMode
+        ? 16
+        : (board.items.length > 300
+              ? 24
+              : (board.items.length > 150 ? 48 : 1 << 30));
+    final limited = cap < (1 << 30);
     return ListView(
       key: _viewportKey,
       controller: _scrollController,
       scrollCacheExtent: const ScrollCacheExtent.pixels(600),
       padding: EdgeInsets.fromLTRB(14, 4, 14, context.bottomInset + 24),
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Chip(
+                label: '只看未分级',
+                selected: _onlyUnassigned,
+                onPressed: () =>
+                    setState(() => _onlyUnassigned = !_onlyUnassigned),
+              ),
+              TextButton(
+                onPressed: () => setState(_collapsed.clear),
+                child: const Text('全部展开'),
+              ),
+              TextButton(
+                onPressed: () => setState(() {
+                  _collapsed
+                    ..clear()
+                    ..addAll(board.tiers.map((tier) => tier.id));
+                  _collapsed.add(_unassignedKey);
+                }),
+                child: const Text('全部收起'),
+              ),
+              if (limited)
+                Text(
+                  '大谱模式：每组先显示 $cap 部',
+                  style: AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: scheme.primary),
+                ),
+              Text(
+                '${board.itemsInTier(null).length} 部未分级',
+                style: AppTextStyle.caption1
+                    .of(context)
+                    .copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
         _TierRow(
           controller: widget.controller,
           autoScroll: _autoScroll,
@@ -57,17 +118,30 @@ class _TierViewState extends State<TierView> {
           colorValue: 0xFF495057,
           cardWidth: compact ? 72 : 104,
           labelWidth: compact ? 58 : 74,
+          collapsed: _collapsed.contains(_unassignedKey),
+          onToggle: () => _toggleCollapsed(_unassignedKey),
+          maxCards: cap,
+          expanded: _expandedGroups.contains(_unassignedKey),
+          onShowMore: () =>
+              setState(() => _expandedGroups.add(_unassignedKey)),
         ),
-        for (final tier in board.tiers)
-          _TierRow(
-            controller: widget.controller,
-            autoScroll: _autoScroll,
-            tier: tier,
-            label: tier.name,
-            colorValue: tier.colorValue,
-            cardWidth: compact ? 72 : 104,
-            labelWidth: compact ? 58 : 74,
-          ),
+        if (!_onlyUnassigned)
+          for (final tier in board.tiers)
+            _TierRow(
+              controller: widget.controller,
+              autoScroll: _autoScroll,
+              tier: tier,
+              label: tier.name,
+              colorValue: tier.colorValue,
+              cardWidth: compact ? 72 : 104,
+              labelWidth: compact ? 58 : 74,
+              collapsed: _collapsed.contains(tier.id),
+              onToggle: () => _toggleCollapsed(tier.id),
+              maxCards: cap,
+              expanded: _expandedGroups.contains(tier.id),
+              onShowMore: () =>
+                  setState(() => _expandedGroups.add(tier.id)),
+            ),
         Padding(
           padding: const EdgeInsets.only(top: 6, left: 4),
           child: Wrap(
@@ -167,6 +241,11 @@ class _TierRow extends StatelessWidget {
     required this.colorValue,
     required this.cardWidth,
     required this.labelWidth,
+    required this.collapsed,
+    required this.onToggle,
+    required this.maxCards,
+    required this.expanded,
+    required this.onShowMore,
   });
 
   final BoardController controller;
@@ -176,75 +255,98 @@ class _TierRow extends StatelessWidget {
   final int colorValue;
   final double cardWidth;
   final double labelWidth;
+  final bool collapsed;
+  final VoidCallback onToggle;
+  final int maxCards;
+  final bool expanded;
+  final VoidCallback onShowMore;
 
   @override
   Widget build(BuildContext context) {
     final board = controller.board;
     final items = board.itemsInTier(tier?.id);
+    final visibleItems = expanded ? items : items.take(maxCards).toList();
     final scheme = context.colorScheme;
     final tierColor = Color(colorValue);
     // 档位色可能是浅黄/浅绿，固定白字会看不清；按亮度自动切黑/白。
     final onTierColor = tierColor.computeLuminance() > 0.55
         ? const Color(0xFF1B1C1F)
         : const Color(0xFFFFFFFF);
-    final labelContent = Container(
-      width: labelWidth,
-      color: tierColor,
-      padding: const EdgeInsets.fromLTRB(4, 14, 4, 10),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w900,
-              color: onTierColor,
+    final labelContent = GestureDetector(
+      onTap: onToggle,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        width: labelWidth,
+        color: tierColor,
+        padding: EdgeInsets.fromLTRB(4, collapsed ? 10 : 14, 4, 10),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w900,
+                color: onTierColor,
+              ),
             ),
-          ),
-          if (tier != null)
-            PopupAnchor(
-              targetBuilder: (open) => IconButton(
-                icon: GlyphIcon(
-                  Glyphs.more,
-                  size: 16,
-                  color: onTierColor.withValues(alpha: 0.72),
+            Text(
+              '${items.length}',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: onTierColor.withValues(alpha: 0.72),
+              ),
+            ),
+            if (!collapsed && tier != null)
+              PopupAnchor(
+                targetBuilder: (open) => IconButton(
+                  icon: GlyphIcon(
+                    Glyphs.more,
+                    size: 16,
+                    color: onTierColor.withValues(alpha: 0.72),
+                  ),
+                  onPressed: open,
                 ),
-                onPressed: open,
+                popupBuilder: (_) => PopupMenu(
+                  items: [
+                    PopupMenuItem(
+                      label: '重命名',
+                      glyph: AppGlyphs.edit,
+                      onPressed: () => _rename(context),
+                    ),
+                    PopupMenuItem(
+                      label: '改颜色',
+                      glyph: AppGlyphs.star,
+                      onPressed: () => _changeColor(context),
+                    ),
+                    PopupMenuItem(
+                      label: '上移',
+                      glyph: AppGlyphs.up,
+                      onPressed: () => controller.moveTier(tier!.id, -1),
+                    ),
+                    PopupMenuItem(
+                      label: '下移',
+                      glyph: AppGlyphs.down,
+                      onPressed: () => controller.moveTier(tier!.id, 1),
+                    ),
+                    PopupMenuItem(
+                      label: '删除档位',
+                      glyph: AppGlyphs.trash,
+                      danger: true,
+                      onPressed: () => controller.deleteTier(tier!.id),
+                    ),
+                  ],
+                ),
               ),
-              popupBuilder: (_) => PopupMenu(
-                items: [
-                  PopupMenuItem(
-                    label: '重命名',
-                    glyph: AppGlyphs.edit,
-                    onPressed: () => _rename(context),
-                  ),
-                  PopupMenuItem(
-                    label: '改颜色',
-                    glyph: AppGlyphs.star,
-                    onPressed: () => _changeColor(context),
-                  ),
-                  PopupMenuItem(
-                    label: '上移',
-                    glyph: AppGlyphs.up,
-                    onPressed: () => controller.moveTier(tier!.id, -1),
-                  ),
-                  PopupMenuItem(
-                    label: '下移',
-                    glyph: AppGlyphs.down,
-                    onPressed: () => controller.moveTier(tier!.id, 1),
-                  ),
-                  PopupMenuItem(
-                    label: '删除档位',
-                    glyph: AppGlyphs.trash,
-                    danger: true,
-                    onPressed: () => controller.deleteTier(tier!.id),
-                  ),
-                ],
-              ),
+            GlyphIcon(
+              collapsed ? AppGlyphs.down : AppGlyphs.up,
+              size: 14,
+              color: onTierColor.withValues(alpha: 0.6),
             ),
-        ],
+          ],
+        ),
       ),
     );
     return Padding(
@@ -272,13 +374,29 @@ class _TierRow extends StatelessWidget {
                       return AnimatedContainer(
                         duration: const Duration(milliseconds: 120),
                         constraints: BoxConstraints(
-                          minHeight: items.isEmpty ? 96 : 118,
+                          minHeight: collapsed
+                              ? 64
+                              : (items.isEmpty ? 104 : 118),
                         ),
                         padding: const EdgeInsets.all(10),
                         color: candidate.isNotEmpty
                             ? scheme.primary.withValues(alpha: 0.08)
                             : const Color(0x00000000),
-                        child: items.isEmpty
+                        child: collapsed
+                            ? GestureDetector(
+                                onTap: onToggle,
+                                behavior: HitTestBehavior.opaque,
+                                child: Center(
+                                  child: Text(
+                                    '已收起 ${items.length} 部 · 点左侧展开',
+                                    style: AppTextStyle.footnote.of(context)
+                                        .copyWith(
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                  ),
+                                ),
+                              )
+                            : items.isEmpty
                             ? Center(
                                 child: Text(
                                   candidate.isNotEmpty ? '放到「$label」' : '拖到这里',
@@ -287,19 +405,41 @@ class _TierRow extends StatelessWidget {
                                       .copyWith(color: scheme.onSurfaceVariant),
                                 ),
                               )
-                            : Wrap(
-                                spacing: 10,
-                                runSpacing: 12,
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  for (var i = 0; i < items.length; i++)
-                                    _TierCard(
-                                      key: ValueKey(items[i].ref.key),
-                                      controller: controller,
-                                      autoScroll: autoScroll,
-                                      item: items[i],
-                                      tierId: tier?.id,
-                                      index: i,
-                                      width: cardWidth,
+                                  Wrap(
+                                    spacing: 10,
+                                    runSpacing: 12,
+                                    children: [
+                                      for (
+                                        var i = 0;
+                                        i < visibleItems.length;
+                                        i++
+                                      )
+                                        _TierCard(
+                                          key: ValueKey(
+                                            visibleItems[i].ref.key,
+                                          ),
+                                          controller: controller,
+                                          autoScroll: autoScroll,
+                                          item: visibleItems[i],
+                                          tierId: tier?.id,
+                                          index: i,
+                                          width: cardWidth,
+                                        ),
+                                    ],
+                                  ),
+                                  if (visibleItems.length < items.length)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: TextButton(
+                                        onPressed: onShowMore,
+                                        child: Text(
+                                          '显示全部 ${items.length} 部'
+                                          '（还有 ${items.length - visibleItems.length} 部）',
+                                        ),
+                                      ),
                                     ),
                                 ],
                               ),

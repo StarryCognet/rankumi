@@ -5,6 +5,7 @@ import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
+import '../../core/cover_url.dart';
 import '../../core/errors.dart';
 import '../../data/cover_cache.dart';
 import '../../data/models/anime_ref.dart';
@@ -91,38 +92,10 @@ class _ExploreTabState extends State<ExploreTab> {
         Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1080),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Surface(
-                  color: SurfaceLevel.card.colorOf(scheme),
-                  shape: AppShape.xl,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '发现下一部',
-                          style: AppTextStyle.title2.of(
-                            context,
-                            emphasized: true,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '从 Bangumi 和 B 站挑番，选中后直接生成一张新的谱。'
-                          '每个入口只保留一个动作，避免和首页重复。',
-                          style: AppTextStyle.callout
-                              .of(context)
-                              .copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                _SectionCard(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final wide = constraints.maxWidth >= 900;
+                final bangumi = _SectionCard(
                   title: 'Bangumi 收藏',
                   subtitle: app.isLoggedIn
                       ? '已登录：${app.displayUser}，可导入私密收藏'
@@ -156,9 +129,8 @@ class _ExploreTabState extends State<ExploreTab> {
                         ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 14),
-                _SectionCard(
+                );
+                final bili = _SectionCard(
                   title: 'B 站热门',
                   subtitle: '按追番人数排序的当前热门番剧',
                   action: TextButton(
@@ -166,9 +138,8 @@ class _ExploreTabState extends State<ExploreTab> {
                     child: const Text('查看全部'),
                   ),
                   child: SizedBox(height: 186, child: _buildPreview(context)),
-                ),
-                const SizedBox(height: 14),
-                _SectionCard(
+                );
+                final search = _SectionCard(
                   title: '搜索添加',
                   subtitle: '直接搜 Bangumi 条目，不需要先加载整个收藏',
                   action: TonalButton(
@@ -176,8 +147,54 @@ class _ExploreTabState extends State<ExploreTab> {
                     label: '搜索',
                     onPressed: () => _openLibrary(2),
                   ),
-                ),
-              ],
+                );
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          '发现下一部',
+                          style: AppTextStyle.title2.of(
+                            context,
+                            emphasized: true,
+                          ),
+                        ),
+                        const Spacer(),
+                        if (!app.isLoggedIn)
+                          TextButton(
+                            onPressed: widget.onOpenSettings,
+                            child: const Text('登录'),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '从 Bangumi 和 B 站挑番，选中后直接生成一张新的谱。',
+                      style: AppTextStyle.caption1
+                          .of(context)
+                          .copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 14),
+                    if (wide)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: bangumi),
+                          const SizedBox(width: 14),
+                          Expanded(child: bili),
+                        ],
+                      )
+                    else ...[
+                      bangumi,
+                      const SizedBox(height: 14),
+                      bili,
+                    ],
+                    const SizedBox(height: 14),
+                    search,
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -310,7 +327,7 @@ class _PreviewCover extends StatelessWidget {
     }
     return CachedNetworkImage(
       cacheManager: rankumiCacheManager,
-      imageUrl: url,
+      imageUrl: coverUrlForWidth(url, 240),
       fit: BoxFit.cover,
       memCacheWidth: 240,
       httpHeaders: const {

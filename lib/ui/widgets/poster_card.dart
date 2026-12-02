@@ -4,6 +4,7 @@ import 'package:prism_ui/prism_ui.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../core/constants.dart';
+import '../../core/cover_url.dart';
 import '../../data/cover_cache.dart';
 import '../../data/models/anime_ref.dart';
 import '../theme.dart';
@@ -153,7 +154,7 @@ class _CoverState extends State<_Cover> {
       child: _visible
           ? CachedNetworkImage(
               cacheManager: rankumiCacheManager,
-              imageUrl: url,
+              imageUrl: coverUrlForWidth(url, widget.cacheWidth),
               fit: BoxFit.cover,
               memCacheWidth: widget.cacheWidth,
               httpHeaders: const {

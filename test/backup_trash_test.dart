@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rankumi/data/models/board.dart';
+import 'package:rankumi/data/repositories/settings_repository.dart';
 
 import 'helpers/test_env.dart';
 
@@ -77,5 +78,29 @@ void main() {
     expect(imported, 1);
     expect(env.app.boards.length, 1);
     expect(env.app.boards.first.items.length, 2);
+  });
+
+  test('首页引导关闭后持久化', () async {
+    expect(env.app.homeGuideDismissed, isFalse);
+
+    await env.app.dismissHomeGuide();
+
+    expect(env.app.homeGuideDismissed, isTrue);
+    expect(
+      await env.app.settings.get(SettingsRepository.homeGuideDismissed),
+      'true',
+    );
+  });
+
+  test('性能模式持久化', () async {
+    expect(env.app.performanceMode, isFalse);
+
+    await env.app.setPerformanceMode(true);
+
+    expect(env.app.performanceMode, isTrue);
+    expect(
+      await env.app.settings.get(SettingsRepository.performanceMode),
+      'true',
+    );
   });
 }

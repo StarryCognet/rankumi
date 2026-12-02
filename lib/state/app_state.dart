@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../core/constants.dart';
@@ -55,6 +56,8 @@ class AppState extends ChangeNotifier {
   String themeStyle = 'vivid';
   int themeSeed = 0xFFFF7A59;
   String proxyRules = '';
+  bool homeGuideDismissed = false;
+  bool performanceMode = false;
   String appVersion = kAppVersion;
   DateTime? lastUpdateCheck;
   String? dismissedUpdateVersion;
@@ -97,6 +100,11 @@ class AppState extends ChangeNotifier {
     themeSeed =
         int.tryParse(await settings.get(SettingsRepository.themeSeed) ?? '') ??
         0xFFFF7A59;
+    homeGuideDismissed =
+        await settings.get(SettingsRepository.homeGuideDismissed) == 'true';
+    performanceMode =
+        await settings.get(SettingsRepository.performanceMode) == 'true';
+    _applyImageCacheLimits();
     proxyRules = await settings.get(SettingsRepository.proxyRules) ?? '';
     if (proxyRules.trim().isNotEmpty) {
       SystemProxy.setOverride(proxyRules);
@@ -411,6 +419,37 @@ class AppState extends ChangeNotifier {
     await boardsRepo.save(newBoard);
     boards.insert(0, newBoard);
     notifyListeners();
+  }
+
+  Future<void> dismissHomeGuide() async {
+    if (homeGuideDismissed) return;
+    homeGuideDismissed = true;
+    await settings.set(SettingsRepository.homeGuideDismissed, 'true');
+    notifyListeners();
+  }
+
+  Future<void> setPerformanceMode(bool value) async {
+    if (performanceMode == value) return;
+    performanceMode = value;
+    await settings.set(SettingsRepository.performanceMode, '$value');
+    _applyImageCacheLimits();
+    notifyListeners();
+  }
+
+  void _applyImageCacheLimits() {
+    try {
+      final cache = PaintingBinding.instance.imageCache;
+      if (performanceMode) {
+        // 低端机：减少解码后位图常驻，滚动时更不容易 OOM/掉帧。
+        cache.maximumSize = 200;
+        cache.maximumSizeBytes = 48 << 20;
+      } else {
+        cache.maximumSize = 1000;
+        cache.maximumSizeBytes = 100 << 20;
+      }
+    } catch (_) {
+      // 纯单元测试没有 Flutter binding；真实 App 里一定会初始化。
+    }
   }
 
   Future<void> setThemeMode(String mode) async {

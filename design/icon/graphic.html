@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Rankumi 图标 · 简约图形</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; background:#F3F2F7; color:#1b1b20; font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif; }
+  header { padding:30px 44px 4px; }
+  h1 { margin:0 0 6px; font-size:23px; }
+  .sub { color:#6b6577; font-size:13px; line-height:1.6; }
+  main { padding:14px 44px 40px; display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .card { background:#fff; border-radius:18px; padding:18px 20px; }
+  .top { display:flex; gap:18px; align-items:center; }
+  .big { width:132px; height:132px; border-radius:30px; flex:none; }
+  .mid { width:72px; height:72px; border-radius:16px; }
+  .sm { width:48px; height:48px; border-radius:11px; }
+  .xs { width:32px; height:32px; border-radius:8px; }
+  .sizes { display:flex; gap:12px; align-items:flex-end; }
+  h2 { margin:0 0 5px; font-size:14.5px; }
+  p { margin:0; font-size:12px; color:#6b6577; line-height:1.55; }
+  .bg { background:linear-gradient(145deg,#FF8265,#F24934); }
+  .bgw { background:#fff; box-shadow:inset 0 0 0 1px #E9E6EF; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Rankumi · 番谱 — 简约图形方向</h1>
+  <div class="sub">一个白色图形、一整块珊瑚底，不放字。下面 7 个方向都在同一套底色和比例下对比，右侧是 72 / 48 / 32px 的实际观感。</div>
+</header>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FF8265"/><stop offset="1" stop-color="#F24934"/>
+    </linearGradient>
+    <linearGradient id="am" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFD977"/><stop offset="1" stop-color="#FFB02E"/>
+    </linearGradient>
+
+    <!-- 1 领奖台 -->
+    <symbol id="podium" viewBox="0 0 1024 1024">
+      <rect width="1024" height="1024" fill="url(#bg)"/>
+      <rect x="240" y="510" width="112" height="250" rx="56" fill="#fff" opacity=".92"/>
+      <rect x="456" y="380" width="112" height="380" rx="56" fill="url(#am)"/>
+      <rect x="672" y="590" width="112" height="170" rx="56" fill="#fff" opacity=".55"/>
+    </symbol>
+
+    <!-- 2 奖章 -->
+    <symbol id="medal" viewBox="0 0 1024 1024">
+      <rect width="1024" height="1024" fill="url(#bg)"/>
+      <g fill="url(#am)">
+        <rect x="380" y="560" width="96" height="230" rx="34" transform="rotate(16 428 675)"/>
+        <rect x="548" y="560" width="96" height="230" rx="34" transform="rotate(-16 596 675)"/>
+      </g>
+      <circle cx="512" cy="430" r="212" fill="#fff"/>
+      <path d="M512 318l34 72 79 9-58 55 16 79-71-39-71 39 16-79-58-55 79-9z" fill="#F24934"/>
+    </symbol>
+
+    <!-- 3 叠卡 -->
+    <symbol id="cards" viewBox="0 0 1024 1024">
+      <rect width="1024" height="1024" fill="url(#bg)"/>
+      <rect x="330" y="300" width="290" height="380" rx="56" fill="#fff" opacity=".45" transform="rotate(-18 475 490)"/>
+      <rect x="404" y="300" width="290" height="380" rx="56" fill="url(#am)" transform="rotate(-2 549 490)"/>
+      <rect x="440" y="322" width="290" height="380" rx="56" fill="#fff" transform="rotate(14 585 512)"/>
+    </symbol>
+
+    <!-- 4 台阶 + 顶球 -->
+    <symbol id="stairs" viewBox="0 0 1024 1024">
+      <rect width="1024" height="1024" fill="url(#bg)"/>
+      <path d="M232 768 V648 Q232 612 268 612 H406 Q442 612 442 576 V486 Q442 450 478 450 H616 Q652 450 652 414 V324 Q652 288 688 288 H792 V768 Z"
+            fill="#fff"/>
+      <circle cx="722" cy="228" r="62" fill="url(#am)"/>
+    </symbol>
+
+    <!-- 5 分级漏斗 -->
+    <symbol id="funnel" viewBox="0 0 1024 1024">
+      <rect width="1024" height="1024" fill="url(#bg)"/>
+      <rect x="228" y="252" width="568" height="126" rx="63" fill="#fff"/>
+      <rect x="292" y="440" width="440" height="126" rx="63" fill="#fff" opacity=".86"/>
+      <rect x="384" y="628" width="256" height="126" rx="63" fill="url(#am)"/>
+    </symbol>
+
+    <!-- 6 排名曲线 -->
+    <symbol id="curve" viewBox="0 0 1024 1024">
+      <rect width="1024" height="1024" fill="url(#bg)"/>
+      <path d="M236 730 C 380 720, 404 560, 508 548 C 612 536, 628 392, 786 356"
+            fill="none" stroke="#fff" stroke-width="76" stroke-linecap="round"/>
+      <circle cx="786" cy="356" r="78" fill="url(#am)"/>
+    </symbol>
+
+    <!-- 7 书签 -->
+    <symbol id="bookmark" viewBox="0 0 1024 1024">
+      <rect width="1024" height="1024" fill="url(#bg)"/>
+      <path d="M372 268h280a40 40 0 0 1 40 40v448l-180-116-180 116V308a40 40 0 0 1 40-40z" fill="#fff"/>
+      <g fill="#F24934">
+        <rect x="432" y="382" width="160" height="30" rx="15"/>
+        <rect x="432" y="448" width="112" height="30" rx="15" opacity=".7"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<main id="grid"></main>
+<script>
+  const items = [
+    { id:'podium',   name:'1 · 领奖台',   desc:'三根圆头立柱，中间最高。排名最直白的图形，比之前那版更粗、更圆。' },
+    { id:'medal',    name:'2 · 奖章',     desc:'圆形 + 星星 + 飘带：把「排出来的名次」当成一枚徽章，气质最活泼。' },
+    { id:'cards',    name:'3 · 叠卡',     desc:'三张封面卡错开叠放，是「收藏」也是「摊开的谱」，最适合追番工具。' },
+    { id:'stairs',   name:'4 · 台阶 + 球', desc:'一道上楼梯的白色台阶，顶上放一颗琥珀球：往上爬、到顶。' },
+    { id:'funnel',   name:'5 · 分级漏斗',  desc:'三层由宽到窄的圆角条，像把收藏一层层筛成档位。' },
+    { id:'curve',    name:'6 · 排名曲线',  desc:'一条上扬的曲线加端点，像「谱」上的走势；偏工具感，最不像 ACG。' },
+    { id:'bookmark', name:'7 · 书签',     desc:'书签 + 两行档位条：一册谱、夹着你的排名。最安静的一版。' }
+  ];
+  const icon = (id, cls) => `<svg class="${cls}" viewBox="0 0 1024 1024"><use href="#${id}"/></svg>`;
+  document.getElementById('grid').innerHTML = items.map(it => `
+    <div class="card">
+      <div class="top">
+        ${icon(it.id, 'big')}
+        <div class="sizes">
+          ${icon(it.id, 'mid')}
+          ${icon(it.id, 'sm')}
+          ${icon(it.id, 'xs')}
+        </div>
+      </div>
+      <h2 style="margin-top:12px">${it.name}</h2>
+      <p>${it.desc}</p>
+    </div>`).join('');
+</script>
+</body>
+</html>

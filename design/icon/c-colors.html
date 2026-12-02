@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Rankumi 图标 · C 番卡 · 舒服配色</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; background:#F3F2F7; color:#1b1b20; font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif; }
+  header { padding:28px 44px 4px; }
+  h1 { margin:0 0 6px; font-size:23px; }
+  .sub { color:#6b6577; font-size:13px; line-height:1.6; }
+  main { padding:14px 44px 40px; display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .card { background:#fff; border-radius:18px; padding:18px 20px; display:flex; gap:22px; align-items:center; }
+  .big { width:150px; height:150px; border-radius:34px; flex:none; }
+  .sizes { display:flex; gap:12px; align-items:flex-end; }
+  .mid { width:76px; height:76px; border-radius:17px; }
+  .sm { width:48px; height:48px; border-radius:11px; }
+  .xs { width:32px; height:32px; border-radius:8px; }
+  .info { flex:1; }
+  h2 { margin:0 0 6px; font-size:14.5px; }
+  p { margin:0 0 8px; font-size:11.5px; color:#6b6577; line-height:1.5; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { display:flex; align-items:center; gap:5px; font-size:10px; color:#6b6577; background:#F6F4F9; border-radius:999px; padding:3px 8px 3px 4px; }
+  .dot { width:11px; height:11px; border-radius:50%; box-shadow:inset 0 0 0 1px rgba(0,0,0,.08); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Rankumi · C 番卡 — 舒服的配色</h1>
+  <div class="sub">形状固定为两张叠压的封面卡，换 8 套低饱和配色。每套给出 150px 主图 + 76 / 48 / 32px。</div>
+</header>
+<main id="grid"></main>
+<script>
+  const pals = [
+    { id:'night', name:'墨夜珊瑚', desc:'原方案。深底上珊瑚+琥珀最艳，夜里最亮。',
+      bg:'#1B1922', f1:'#FF8A63', f2:'#F2604A', b1:'#FFD37A', b2:'#F2B03C' },
+    { id:'cream', name:'奶油珊瑚', desc:'奶白底 + 同一组珊瑚琥珀。白天柔和，浅色桌面最舒服。',
+      bg:'#FFF6EC', f1:'#FF8A63', f2:'#F2604A', b1:'#FFC85E', b2:'#EFA52E' },
+    { id:'sand', name:'暖沙', desc:'燕麦色底 + 陶土红 + 焦糖。最“家居”的一套，安静但不闷。',
+      bg:'#EFE4D6', f1:'#E07A5F', f2:'#C95F46', b1:'#EDC089', b2:'#D8A45F' },
+    { id:'mist', name:'雾蓝', desc:'灰蓝底 + 牛仔蓝 + 浅雾蓝。冷静、耐看，像清晨的屏幕。',
+      bg:'#E7EEF4', f1:'#6E9EC4', f2:'#4F7FA8', b1:'#A9C8DE', b2:'#88AFCB' },
+    { id:'matcha', name:'抹茶', desc:'米绿底 + 苔绿 + 浅豆绿。最松弛的一套，和追番的慢节奏搭。',
+      bg:'#E9EFE3', f1:'#7BA575', f2:'#5F8A5A', b1:'#BFD6B0', b2:'#9DBF8D' },
+    { id:'lilac', name:'薰衣草', desc:'灰紫底 + 雾紫 + 淡丁香。柔和又不失辨识度。',
+      bg:'#EDE9F4', f1:'#9A8AC4', f2:'#7C6BA8', b1:'#CDBEE6', b2:'#B2A0D4' },
+    { id:'sakura', name:'樱花', desc:'淡粉底 + 豆沙粉 + 浅樱。偏可爱，适合轻量用户。',
+      bg:'#F8ECEF', f1:'#E88FA4', f2:'#D9738C', b1:'#F4C7D1', b2:'#E6ABBC' },
+    { id:'deepsea', name:'深海夜', desc:'深蓝底 + 雾蓝 + 浅冰蓝。深色模式里最稳，不刺眼。',
+      bg:'#16202B', f1:'#8FB6DC', f2:'#6E97BF', b1:'#C9DCEC', b2:'#A6C3DA' }
+  ];
+
+  let uid = 0;
+  const icon = (p, size) => {
+    const a = 'f' + (++uid), b = 'b' + uid;
+    return `<svg class="${size.cls}" viewBox="0 0 1024 1024">
+      <defs>
+        <linearGradient id="${a}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${p.f1}"/><stop offset="1" stop-color="${p.f2}"/></linearGradient>
+        <linearGradient id="${b}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${p.b1}"/><stop offset="1" stop-color="${p.b2}"/></linearGradient>
+      </defs>
+      <rect width="1024" height="1024" fill="${p.bg}"/>
+      <g transform="rotate(-11 470 520)">
+        <rect x="262" y="282" width="386" height="470" rx="74" fill="url(#${b})"/>
+      </g>
+      <g transform="rotate(9 566 540)">
+        <rect x="398" y="248" width="386" height="470" rx="74" fill="url(#${a})"
+              stroke="${p.bg}" stroke-width="26"/>
+      </g>
+    </svg>`;
+  };
+
+  document.getElementById('grid').innerHTML = pals.map(p => `
+    <div class="card">
+      ${icon(p, { cls:'big' })}
+      <div class="sizes">
+        ${icon(p, { cls:'mid' })}
+        ${icon(p, { cls:'sm' })}
+        ${icon(p, { cls:'xs' })}
+      </div>
+      <div class="info">
+        <h2>${p.name}</h2>
+        <p>${p.desc}</p>
+        <div class="chips">
+          <span class="chip"><span class="dot" style="background:${p.bg}"></span>${p.bg}</span>
+          <span class="chip"><span class="dot" style="background:${p.f1}"></span>${p.f1}</span>
+          <span class="chip"><span class="dot" style="background:${p.b1}"></span>${p.b1}</span>
+        </div>
+      </div>
+    </div>`).join('');
+</script>
+</body>
+</html>
