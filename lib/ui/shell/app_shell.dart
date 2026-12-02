@@ -183,21 +183,15 @@ class _BrandTitle extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            color: scheme.primary,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            '谱',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-              color: scheme.onPrimary,
-            ),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Image.asset(
+            'assets/branding/rankumi.png',
+            width: 34,
+            height: 34,
+            fit: BoxFit.cover,
+            cacheWidth: 102,
+            filterQuality: FilterQuality.high,
           ),
         ),
         const SizedBox(width: 10),

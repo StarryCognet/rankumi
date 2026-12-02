@@ -612,6 +612,13 @@ class AppBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final compact = isCompactBar(context, ViewScope.isMobileOf(context));
+    // A page bar floats over its body, so it needs a background of its own:
+    // otherwise scrolled content runs underneath and the title gets lost.
+    // Modal sheets keep the transparent look because they sit on their own
+    // surface and are not overlapped by scrolling page content.
+    final barBackground = ScaffoldSurface.of(context).isModal
+        ? null
+        : SurfaceLevel.page.colorOf(colorScheme);
     final leading = this.leading;
     Widget? title = this.title;
     if (title != null) {
@@ -661,10 +668,13 @@ class AppBar extends StatelessWidget {
     return Semantics(
       container: true,
       child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: systemOverlayStyle ?? _overlayStyleOn(colorScheme.surface),
+        value:
+            systemOverlayStyle ??
+            _overlayStyleOn(barBackground ?? colorScheme.surface),
         // The ink of a control in the bar, which would fall under the
         // header's fade on the page's own surface.
-        child: Surface.transparent(
+        child: _BarBackground(
+          color: barBackground,
           child: Semantics(
             explicitChildNodes: true,
             child: Align(
@@ -697,6 +707,22 @@ class AppBar extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Paints the bar's own background on pages, while leaving modal sheets
+/// transparent.
+class _BarBackground extends StatelessWidget {
+  const _BarBackground({required this.color, required this.child});
+
+  final Color? color;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = this.color;
+    if (color == null) return Surface.transparent(child: child);
+    return Surface(color: color, child: child);
   }
 }
 

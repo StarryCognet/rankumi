@@ -14,4 +14,9 @@ Target: Flutter 3.47.7 (Dart 3.13.5).
   reset scroll positions (e.g. the library grid jumped back to the top after
   selecting an item near the bottom).
 
+- `lib/scaffold.dart` (`AppBar`): paint `SurfaceLevel.page` behind page bars.
+  The bar floats over the body, so without a background scrolled content ran
+  underneath and made the title unreadable. Modal sheets (`ScaffoldSurface
+  .isModal`) still get `Surface.transparent`, preserving their own surface.
+
 Everything else is untouched from prism_ui 0.1.3 (GPL-3.0, see LICENSE/NOTICE).

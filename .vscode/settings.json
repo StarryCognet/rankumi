@@ -1,5 +1,6 @@
 {
   "dart.flutterHotReloadOnSave": "all",
   "dart.hotReloadProgress": "statusBar",
-  "dart.flutterRunAdditionalArgs": ["--no-pub"]
+  "dart.flutterRunAdditionalArgs": ["--no-pub"],
+  "python.languageServer": "None"
 }

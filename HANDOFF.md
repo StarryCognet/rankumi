@@ -1,9 +1,9 @@
 # Rankumi · 番谱 — 交接说明
 
-> 更新时间：2026-12-02（第八轮，验收反馈修复，待验收）
+> 更新时间：2026-12-02（第八至十轮，v0.5.1 发布）
 > 路径：`E:\DSHub\Rankumi`
 > 仓库：`https://github.com/StarryCognet/rankumi`（公开，`main` 分支）
-> 当前状态：**v0.5.0 已发布**；第八轮根据首次使用反馈修复三处体验问题（首页重点、选番列表滚动、分级多选批量移档），待验收。第五轮补齐大谱操作与数据安全：批量整理工作台、短评、档位预设、多模式与 Top N 导出、回收站、全量备份恢复、应用内代理与连接诊断、数据洞察、B 站番剧详情、首页 JSON 导入与谱搜索、随机抽番。第六轮按同类产品对照重构布局：首页内容优先（新手引导只在首次出现）、谱卡封面拼贴与宽屏多列、分级/评分档位折叠、选番自动加载与筛选收口、导航改名「我的」、全局搜索 `Ctrl/⌘+K`、全部番剧聚合页、700–919px 图标侧栏。第七轮性能：封面 URL 按宽度缩图（Bangumi `/r/`、B 站 `@Ww.webp`）、性能模式（关动画/48MB ImageCache/1.2s 自动保存/减半撤销栈）、分级评分分组限量 + 显示全部、首页封面懒加载、搜索去抖。`flutter analyze` 无 error/warning；`flutter test` 51/51。
+> 当前状态：**v0.5.1 已发布**；第八轮修复首页重点、选番列表滚动、分级多选批量移档，第九轮补标题栏品牌图标与滚动时栏背景，第十轮把设置页拆成入口页 + 二级页并补齐回归测试。第五轮补齐大谱操作与数据安全：批量整理工作台、短评、档位预设、多模式与 Top N 导出、回收站、全量备份恢复、应用内代理与连接诊断、数据洞察、B 站番剧详情、首页 JSON 导入与谱搜索、随机抽番。第六轮按同类产品对照重构布局：首页内容优先（新手引导只在首次出现）、谱卡封面拼贴与宽屏多列、分级/评分档位折叠、选番自动加载与筛选收口、导航改名「我的」、全局搜索 `Ctrl/⌘+K`、全部番剧聚合页、700–919px 图标侧栏。第七轮性能：封面 URL 按宽度缩图（Bangumi `/r/`、B 站 `@Ww.webp`）、性能模式（关动画/48MB ImageCache/1.2s 自动保存/减半撤销栈）、分级评分分组限量 + 显示全部、首页封面懒加载、搜索去抖。`flutter analyze` 无 error/warning；`flutter test` 55/55。
 
 ## 1. 产品与命名
 
@@ -192,6 +192,10 @@ test/
 46. **首页今日新番**：新增 `_SeasonStrip`，调用 Bangumi 官方 `/calendar`（`BangumiApi.getCalendar`），按当天星期取条目并按评分倒序，横滑封面可进入 `SubjectDetailPage`；接口失败或没有数据时整块隐藏。缓存 10 分钟。
 47. **分级视图多选**：`TierView` 顶部新增「多选」，进入后点卡片切换选中（覆盖高亮 + 勾选角标），底部操作条列出「未分级 + 各档位」，点一下把已选条目一次 `moveItemsToTier` 过去；同时提供「全选 / 全选未分级 / 清空选择」，多选期间禁用拖拽。
 48. **选番列表选中回顶 bug**：根因在 vendor 的 `PrismScaffold`——`foot` 从 null 变为非 null 时会替换 body 的父级（`SafeArea` → `BottomInsetScope`），导致整个 body 子树重建、滚动位置归零。已改为始终包 `BottomInsetScope` 并始终使用桌面 `Stack`，body 子树保持稳定；同一修复也覆盖批量整理页的「已选」栏。
+49. **标题栏品牌图标**：`_BrandTitle` 从原来的「谱」字色块换成新番卡图标，资源在 `assets/branding/rankumi.png`（由 `design/icon/out/rankumi-512.png` 复制，`cacheWidth: 102`）。
+50. **标题栏滚动背景**：vendor `PrismScaffold` 的 `AppBar` 浮在 body 上且自身透明，内容滚到下面时标题看不清。现在页面栏用 `SurfaceLevel.page` 铺底，弹层（`ScaffoldSurface.isModal`）仍保持透明；状态栏图标亮度跟随栏底色。`PATCHES.md` 已记录。
+51. **设置页拆分**：`SettingsPage` 变成入口页（账号摘要卡 + 我的内容 + 设置入口 + 关于），具体设置拆到 `lib/ui/pages/settings/` 下的账号、外观、网络、数据、关于五个二级页，统一用 `SettingsScaffold`；性能模式保留在入口页。返回、限宽、错误提示都复用同一套外壳。
+52. **设置页回归测试**：`test/settings_pages_test.dart` 覆盖入口分组和进入外观二级页。注意 sqflite FFI 必须放在 `tester.runAsync` 里初始化，否则 `testWidgets` 的 fake-async 会让 `pumpWidget` 卡死；`PrismApp` 测试也要补 `ViewScope` 和 `RankumiLocalizations`，与生产 `RankumiApp` 一致。
 
 ## 6. 关键设计约束（别改坏）
 
@@ -285,11 +289,11 @@ test/
 - 设置页在宽屏仍是单列 760；两栏布局、首页左列表+右预览的双栏版留到后续。
 - 对决完成后新增/删除条目不会自动重置 `duel.finished`；暂时不影响数据。
 - `share_plus` 只在移动端暴露分享按钮；Windows 走“另存为”。
-- `test/widget_test.dart` 仍是占位测试；新增 `test/bulk_ops_test.dart`、`test/backup_trash_test.dart`、`test/cover_url_test.dart`，测试总数 51。
+- `test/widget_test.dart` 仍是占位测试；新增 `test/bulk_ops_test.dart`、`test/backup_trash_test.dart`、`test/cover_url_test.dart`、`test/calendar_test.dart`、`test/scaffold_scroll_test.dart`、`test/settings_pages_test.dart`，测试总数 55。
 
 ## 11. 新会话开场提示（直接复制）
 
-> 读 `E:\DSHub\Rankumi\HANDOFF.md`。日常开发用 `bash tool/dev.sh` 热重载；本地版已闭环，UI 全换成 prism_ui，登录是邮箱密码 + 图形验证码（不保存密码、只存 cookie），tests 51/51。第五轮新增批量整理、短评、档位预设、多模式导出、回收站/全量备份、应用内代理与诊断、数据洞察、B 站详情；第六轮重构 UI 布局：首页内容优先、谱卡封面拼贴/宽屏多列、档位折叠、选番收敛、导航「我的」、全局搜索、全部番剧、图标侧栏；第七轮性能：封面 URL 缩图、性能模式、分组限量、首页封面懒加载、搜索去抖。先按第 7 节验收，再验证真实账号登录/私有收藏/封面。注意第 3 节的代理、`unset CL`、junction 和 prism vendor 补丁。
+> 读 `E:\DSHub\Rankumi\HANDOFF.md`。日常开发用 `bash tool/dev.sh` 热重载；本地版已闭环，UI 全换成 prism_ui，登录是邮箱密码 + 图形验证码（不保存密码、只存 cookie），tests 55/55。第五轮新增批量整理、短评、档位预设、多模式导出、回收站/全量备份、应用内代理与诊断、数据洞察、B 站详情；第六轮重构 UI 布局：首页内容优先、谱卡封面拼贴/宽屏多列、档位折叠、选番收敛、导航「我的」、全局搜索、全部番剧、图标侧栏；第七轮性能：封面 URL 缩图、性能模式、分组限量、首页封面懒加载、搜索去抖。先按第 7 节验收，再验证真实账号登录/私有收藏/封面。注意第 3 节的代理、`unset CL`、junction 和 prism vendor 补丁。
 
 ## 12. 发布流程（确认满意后执行）
 
