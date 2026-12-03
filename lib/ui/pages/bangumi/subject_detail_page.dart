@@ -250,7 +250,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 4),
                           child: Text(
-                            '${detail.rank != null ? '#${detail.rank} · ' : ''}'
+                            '${detail.rank != null ? '#${detail.rank} ' : ''}'
                             '${detail.ratingTotal} 人评分',
                             style: AppTextStyle.caption1
                                 .of(context)
@@ -590,7 +590,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
       if (count > maxCount) maxCount = count;
     }
     return _Section(
-      title: '评分分布 · ${detail.ratingTotal} 人',
+      title: '评分分布 ${detail.ratingTotal} 人',
       child: Column(
         children: [
           for (var score = 10; score >= 1; score--)
@@ -796,7 +796,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
     }
     final labels = {0: '章节', 1: 'SP', 2: 'OP', 3: 'ED'};
     return _Section(
-      title: '章节 · ${_episodes.length}',
+      title: '章节 ${_episodes.length}',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -849,7 +849,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
                                 if (episode.airDate.isNotEmpty) episode.airDate,
                                 if (episode.duration.isNotEmpty)
                                   episode.duration,
-                              ].join(' · '),
+                              ].join(' '),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyle.caption2

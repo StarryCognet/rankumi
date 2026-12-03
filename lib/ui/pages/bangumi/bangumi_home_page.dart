@@ -288,7 +288,7 @@ class _BangumiHomePageState extends State<BangumiHomePage> {
     if (refs == null || refs.isEmpty || !mounted) return;
     final board = await _app.createBoard(
       mode: BoardMode.tier,
-      title: 'Bangumi · 番谱',
+      title: 'Bangumi 番谱',
     );
     if (!mounted) return;
     await BaseNavigator.push<void>(
@@ -538,7 +538,7 @@ class _BangumiHomePageState extends State<BangumiHomePage> {
             child: Row(
               children: [
                 Text(
-                  '已加载 ${_items.length} 部 · 第 $_page / $_pageTotal 页',
+                  '已加载 ${_items.length} 部 第 $_page / $_pageTotal 页',
                   style: AppTextStyle.caption2
                       .of(context)
                       .copyWith(color: scheme.onSurfaceVariant),
@@ -890,12 +890,12 @@ class _ProfileHeader extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         loading
-                            ? '正在读取账户…'
+                            ? '加载中…'
                             : error != null
                             ? error!
                             : '@${data?.username ?? fallbackUser}'
-                                  '${data != null && data.all.collected > 0 ? ' · 收藏 ${data.all.collected}' : ''}'
-                                  '${data?.all.averageScore != null ? ' · 均分 ${data!.all.averageScore!.toStringAsFixed(2)}' : ''}',
+                                  '${data != null && data.all.collected > 0 ? ' 收藏 ${data.all.collected}' : ''}'
+                                  '${data?.all.averageScore != null ? ' 均分 ${data!.all.averageScore!.toStringAsFixed(2)}' : ''}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyle.caption1
@@ -1006,7 +1006,7 @@ class _TimelineTile extends StatelessWidget {
                                     [
                                       if (item.time.isNotEmpty) item.time,
                                       if (item.source.isNotEmpty) item.source,
-                                    ].join(' · '),
+                                    ].join(' '),
                                     style: AppTextStyle.caption2
                                         .of(context)
                                         .copyWith(
@@ -1024,7 +1024,7 @@ class _TimelineTile extends StatelessWidget {
                           [
                             if (item.time.isNotEmpty) item.time,
                             if (item.source.isNotEmpty) item.source,
-                          ].join(' · '),
+                          ].join(' '),
                           style: AppTextStyle.caption2
                               .of(context)
                               .copyWith(color: scheme.onSurfaceVariant),

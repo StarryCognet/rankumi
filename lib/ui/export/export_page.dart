@@ -217,7 +217,7 @@ class _ExportPageState extends State<ExportPage> {
         if (path == null) return;
         _flash('已导出 JSON：$path');
       } else {
-        _flash('已打开分享面板');
+        _flash('已打开分享菜单');
       }
     } catch (error) {
       _flash(error is ExportException ? error.message : '导出 JSON 失败：$error');
@@ -265,7 +265,7 @@ class _ExportPageState extends State<ExportPage> {
               padding: const EdgeInsets.only(right: 16),
               child: Center(
                 child: Text(
-                  '${board.mode.label} · ${board.items.length} 部',
+                  '${board.mode.label} ${board.items.length} 部',
                   style: AppTextStyle.caption1
                       .of(context)
                       .copyWith(color: scheme.onSurfaceVariant),
@@ -533,11 +533,11 @@ class _ExportPageState extends State<ExportPage> {
               TextButton.icon(
                 onPressed: _exporting ? null : _importJson,
                 icon: const GlyphIcon(AppGlyphs.importArrow, size: 17),
-                label: const Text('导入 JSON 到首页'),
+                label: const Text('导入榜单'),
               ),
               const SizedBox(height: 6),
               Text(
-                'PNG 超过约 12000px 会自动切成多页；JSON 包含四种模式的全部数据。',
+                '较长的图片会自动分页；JSON 保存榜单数据。',
                 style: AppTextStyle.caption2
                     .of(context)
                     .copyWith(color: context.colorScheme.onSurfaceVariant),

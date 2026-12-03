@@ -35,7 +35,7 @@ class LibraryPage extends StatefulWidget {
     this.title = '添加番剧',
   });
 
-  /// 已在谱里的去重键（`bgm:id` / `bili:id` / `title:标题`）。
+  /// 已添加的去重键（`bgm:id` / `bili:id` / `title:标题`）。
   final Set<String> existingKeys;
 
   /// 0 = Bangumi 收藏、1 = B 站、2 = 搜索。
@@ -876,14 +876,14 @@ class _LibraryPageState extends State<LibraryPage> {
                         for (var i = 0; i < sorts.length; i++) ...[
                           PopupMenuItem(
                             label:
-                                '${sorts[i].name}${sorts[i].ascendingAllowed ? ' · 从高到低' : ''}',
+                                '${sorts[i].name}${sorts[i].ascendingAllowed ? ' 从高到低' : ''}',
                             checked:
                                 _biliSortIndex == i && _biliSortAscending == 0,
                             onPressed: () => _setBiliSort(i, 0),
                           ),
                           if (sorts[i].ascendingAllowed)
                             PopupMenuItem(
-                              label: '${sorts[i].name} · 从低到高',
+                              label: '${sorts[i].name} 从低到高',
                               checked:
                                   _biliSortIndex == i &&
                                   _biliSortAscending == 1,
@@ -971,7 +971,7 @@ class _LibraryPageState extends State<LibraryPage> {
               ? (activeFilterCount > 0 || _biliLoaded)
                     ? NullStatus(
                         label: '没有符合条件的番剧',
-                        description: '把年份、地区或风格放宽一点，或清空筛选再看看。',
+                        description: '请调整筛选条件',
                         illustration: Illustration.search,
                         action: OutlinedButton(
                           onPressed: () {
@@ -1045,7 +1045,7 @@ class _LibraryPageState extends State<LibraryPage> {
       final confirmed = await confirmDialog(
         context,
         title: '全选 $_biliTotal 部番剧？',
-        message: '会先加载当前筛选下的全部索引，再全部选中；条目很多时耗时会久一些。',
+        message: '会先加载当前筛选下的全部索引，再全部选中；加载可能需要较长时间。',
         confirm: '全选',
       );
       if (!confirmed || !mounted) return;
@@ -1345,7 +1345,7 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
               const SizedBox(height: 2),
               Text(
-                '在 Bangumi 全站搜索；类型、年份、评分和排序都会带到接口。',
+                '搜索 Bangumi 作品',
                 style: AppTextStyle.caption2
                     .of(context)
                     .copyWith(color: scheme.onSurfaceVariant),
@@ -1360,8 +1360,8 @@ class _LibraryPageState extends State<LibraryPage> {
               ? _Loading(text: '正在搜索 Bangumi…')
               : !_searchDone
               ? const NullStatus(
-                  label: '直接搜番添加',
-                  description: '搜到的条目不需要加载整个收藏，选中后一起加入谱。',
+                  label: '搜索番剧',
+                  description: '搜索并选择要添加的作品',
                   illustration: Illustration.search,
                 )
               : _searchItems.isEmpty
@@ -1496,7 +1496,7 @@ class _LibraryCard extends StatelessWidget {
                       color: const Color(0x99000000),
                       alignment: Alignment.center,
                       child: const Text(
-                        '已在谱里',
+                        '已添加',
                         style: TextStyle(
                           color: Color(0xB3FFFFFF),
                           fontSize: 12,
@@ -1565,7 +1565,7 @@ class _LibraryCard extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            score == null ? source : '$source · ${score.toStringAsFixed(1)}',
+            score == null ? source : '$source ${score.toStringAsFixed(1)}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: AppTextStyle.caption2
