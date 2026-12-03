@@ -290,6 +290,7 @@ class BangumiWebSession {
   }) async {
     final items = <AnimeRef>[];
     var page = 1;
+    var reachedLastPage = false;
     while (page <= maxPages) {
       final pages = <int>[
         for (var i = 0; i < batchSize && page + i <= maxPages; i++) page + i,
@@ -315,9 +316,15 @@ class BangumiWebSession {
         items.addAll(pageItems);
         onProgress?.call(items.length, status);
       }
-      if (reachedEnd) break;
+      if (reachedEnd) {
+        reachedLastPage = true;
+        break;
+      }
       page += pages.length;
       await Future<void>.delayed(const Duration(milliseconds: 120));
+    }
+    if (!reachedLastPage && page > maxPages) {
+      throw ApiException('Bangumi 收藏超过当前分页上限，请缩小范围后重试');
     }
     return items;
   }

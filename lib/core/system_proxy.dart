@@ -45,7 +45,11 @@ class SystemProxy {
         env['HTTP_PROXY'] ??
         env['http_proxy'];
     if (raw == null || raw.trim().isEmpty) return null;
-    return _toRule(raw);
+    try {
+      return _toRule(raw);
+    } on FormatException {
+      return null;
+    }
   }
 
   static String? _fromWindowsRegistry() {
@@ -94,17 +98,19 @@ class SystemProxy {
   }
 
   static String _toRule(String raw) {
-    var value = raw.trim();
-    if (value.contains('://')) {
-      final uri = Uri.tryParse(value);
-      if (uri != null && uri.host.isNotEmpty) {
-        final port = uri.hasPort
-            ? uri.port
-            : (uri.scheme == 'https' ? 443 : 80);
-        return 'PROXY ${uri.host}:$port';
-      }
+    final value = raw.trim();
+    final uri = Uri.tryParse(value.contains('://') ? value : 'http://$value');
+    if (uri == null ||
+        uri.scheme != 'http' ||
+        uri.host.isEmpty ||
+        !uri.hasPort ||
+        uri.userInfo.isNotEmpty ||
+        uri.path.isNotEmpty && uri.path != '/' ||
+        uri.query.isNotEmpty ||
+        uri.fragment.isNotEmpty) {
+      throw const FormatException('仅支持 HTTP 代理地址，例如 127.0.0.1:7890');
     }
-    return 'PROXY $value';
+    return 'PROXY ${uri.host}:${uri.port}';
   }
 
   static HttpClient createHttpClient() {

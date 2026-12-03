@@ -86,7 +86,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
       await showMessage(
         context,
         title: '已清理封面缓存',
-        message: '内存和磁盘中的封面图已释放，下次浏览会重新下载。',
+        message: '封面缓存已清理，下次查看时重新下载。',
       );
     } catch (error) {
       if (mounted) setState(() => _error = '清理失败：$error');
@@ -99,7 +99,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
     final scheme = context.colorScheme;
     return SettingsScaffold(
       title: '数据与备份',
-      intro: '所有谱都保存在本机 SQLite。备份文件包含所有谱、主题和用户名，不含密码和登录 cookie。',
+      intro: '榜单保存在本机。备份包含榜单、主题和用户名，不含登录凭据。',
       children: [
         if (_error != null) SettingsErrorBanner(message: _error!),
         generateSection(

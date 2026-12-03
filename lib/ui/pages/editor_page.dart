@@ -104,7 +104,10 @@ class _EditorPageState extends State<EditorPage> {
   }
 
   Future<void> _export() async {
-    await _controller.flush();
+    if (!await _controller.flush()) {
+      _flash('保存失败，请重试');
+      return;
+    }
     if (!mounted) return;
     await BaseNavigator.push<void>(
       context,
@@ -153,7 +156,7 @@ class _EditorPageState extends State<EditorPage> {
             ),
             const SizedBox(height: 8),
             Text(
-              item.note ?? '今天就看这部吧。',
+              item.note ?? '已随机选中',
               textAlign: TextAlign.center,
               style: AppTextStyle.footnote.of(context),
             ),
@@ -188,8 +191,16 @@ class _EditorPageState extends State<EditorPage> {
       builder: (context, _) {
         final board = _controller.board;
         return PopScope(
-          onPopInvokedWithResult: (didPop, _) {
-            if (didPop) _controller.flush();
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) async {
+            if (didPop) return;
+            final saved = await _controller.flush();
+            if (!mounted) return;
+            if (saved) {
+              Navigator.of(context).pop();
+            } else {
+              _flash('保存失败，请重试');
+            }
           },
           child: CallbackShortcuts(
             bindings: _shortcuts(),
@@ -203,8 +214,11 @@ class _EditorPageState extends State<EditorPage> {
                       tooltip: '返回',
                       icon: const GlyphIcon(Glyphs.chevronBack),
                       onPressed: () async {
-                        await _controller.flush();
-                        if (context.mounted) Navigator.of(context).pop();
+                        if (await _controller.flush()) {
+                          if (context.mounted) Navigator.of(context).pop();
+                        } else {
+                          _flash('保存失败，请重试');
+                        }
                       },
                     ),
                     title: PressRegion(
@@ -240,7 +254,7 @@ class _EditorPageState extends State<EditorPage> {
                             ),
                             Text(
                               board.subtitle.isEmpty
-                                  ? '${board.items.length} 部 · 点标题可改名'
+                                  ? '${board.items.length} 部番剧'
                                   : board.subtitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,

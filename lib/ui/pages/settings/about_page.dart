@@ -130,13 +130,6 @@ class AboutPage extends StatelessWidget {
                           emphasized: true,
                         ),
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        kSlogan,
-                        style: AppTextStyle.footnote
-                            .of(context)
-                            .copyWith(color: scheme.onSurfaceVariant),
-                      ),
                       const SizedBox(height: 8),
                       Text(
                         '版本 ${app.appVersion}',
@@ -153,22 +146,6 @@ class AboutPage extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         generateSection(
-          title: '这是什么',
-          items: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-              child: Text(
-                '番谱把 Bangumi 收藏和 B 站追番放进同一张谱，用分级、数字、评分、两两对决'
-                '四种方式排名，再导出 PNG 或 JSON。所有数据保存在本机，不上传服务器。',
-                style: AppTextStyle.footnote
-                    .of(context)
-                    .copyWith(color: scheme.onSurfaceVariant, height: 1.55),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        generateSection(
           title: '链接',
           items: [
             DecorationListItem(
@@ -179,8 +156,8 @@ class AboutPage extends StatelessWidget {
             ),
             DecorationListItem(
               leading: const GlyphIcon(AppGlyphs.edit),
-              title: const Text('问题反馈 / 建议'),
-              subtitle: const Text('遇到问题或有新想法，欢迎提 Issue'),
+              title: const Text('问题反馈'),
+              subtitle: const Text('在 GitHub 提交 Issue'),
               onPressed: () => _open(_issuesUrl),
             ),
             DecorationListItem(
@@ -226,7 +203,7 @@ class AboutPage extends StatelessWidget {
             DecorationListItem(
               leading: const GlyphIcon(AppGlyphs.info),
               title: const Text('查看开源许可'),
-              subtitle: const Text('prism_ui · GPL-3.0，以及 Flutter 等依赖'),
+              subtitle: const Text('prism_ui（GPL-3.0）及其他依赖'),
               onPressed: () => _showLicense(context),
             ),
           ],
@@ -238,23 +215,14 @@ class AboutPage extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
               child: Text(
-                '谱、评分、短评和设置都保存在本机 SQLite。登录只保存 cookie 或令牌，'
-                '不保存密码；备份文件不含登录信息。删除谱会先进回收站，可恢复。',
+                '榜单、评分和设置保存在本机，手动备份不包含登录凭据。'
+                '修改 Bangumi 收藏会向 Bangumi 提交数据，删除的榜单可在回收站恢复。',
                 style: AppTextStyle.footnote
                     .of(context)
                     .copyWith(color: scheme.onSurfaceVariant, height: 1.55),
               ),
             ),
           ],
-        ),
-        const SizedBox(height: 24),
-        Center(
-          child: Text(
-            kSlogan,
-            style: AppTextStyle.caption1
-                .of(context)
-                .copyWith(color: scheme.onSurfaceVariant),
-          ),
         ),
         const SizedBox(height: 8),
       ],

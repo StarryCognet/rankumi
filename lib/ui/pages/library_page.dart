@@ -35,7 +35,7 @@ class LibraryPage extends StatefulWidget {
     this.title = '添加番剧',
   });
 
-  /// 已在谱里的去重键（`bgm:id` / `bili:id` / `title:标题`）。
+  /// 已添加的去重键（`bgm:id` / `bili:id` / `title:标题`）。
   final Set<String> existingKeys;
 
   /// 0 = Bangumi 收藏、1 = B 站、2 = 搜索。
@@ -70,6 +70,7 @@ class _LibraryPageState extends State<LibraryPage> {
   List<AnimeRef> _biliItems = [];
   bool _biliLoading = false;
   bool _biliLoaded = false;
+  bool _biliReloadPending = false;
   bool _biliBulkLoading = false;
   int _biliPage = 0;
   int _biliTotal = 0;
@@ -92,18 +93,13 @@ class _LibraryPageState extends State<LibraryPage> {
   List<AnimeRef> _searchItems = [];
   bool _searchLoading = false;
   bool _searchDone = false;
+  int _searchGeneration = 0;
+  int _followGeneration = 0;
   String? _searchError;
   BangumiSearchOptions _searchOptions = const BangumiSearchOptions();
 
   static const _statusLabels = ['全部', '想看', '看过', '在看', '搁置', '抛弃'];
   static const _followStatusLabels = ['全部', '想看', '在看', '看过'];
-  static const _bangumiTypes = {1: '书籍', 2: '动画', 3: '音乐', 4: '游戏', 6: '三次元'};
-  static const _bangumiSorts = {
-    'match': '匹配度',
-    'heat': '热度',
-    'rank': '排名',
-    'score': '评分',
-  };
   static const _webStatuses = <String?>[
     null,
     BangumiWebStatus.wish,
@@ -251,7 +247,11 @@ class _LibraryPageState extends State<LibraryPage> {
   int get _biliOrder => int.tryParse(_biliSortOption?.field ?? '3') ?? 3;
 
   Future<void> _loadBili({bool next = false, bool force = false}) async {
-    if (_biliLoading || _biliBulkLoading) return;
+    if (_biliLoading) {
+      if (!next) _biliReloadPending = true;
+      return;
+    }
+    if (_biliBulkLoading) return;
     final app = context.read<AppState>();
     setState(() {
       _biliLoading = true;
@@ -270,7 +270,7 @@ class _LibraryPageState extends State<LibraryPage> {
         sort: _biliSortAscending,
         forceRefresh: force,
       );
-      if (!mounted) return;
+      if (!mounted || _biliReloadPending) return;
       setState(() {
         if (!next) {
           _biliItems = result.items;
@@ -297,7 +297,13 @@ class _LibraryPageState extends State<LibraryPage> {
     } catch (error) {
       if (mounted) setState(() => _biliError = 'B 站索引加载失败：$error');
     } finally {
-      if (mounted) setState(() => _biliLoading = false);
+      if (mounted) {
+        setState(() => _biliLoading = false);
+        if (_biliReloadPending) {
+          _biliReloadPending = false;
+          _loadBili(force: true);
+        }
+      }
     }
   }
 
@@ -314,6 +320,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _loadFollows({bool force = false}) async {
+    final generation = ++_followGeneration;
     final app = context.read<AppState>();
     if (!app.isBiliLoggedIn) return;
     setState(() {
@@ -326,11 +333,11 @@ class _LibraryPageState extends State<LibraryPage> {
       final items = await app.biliSession.fetchFollows(
         followStatus: _followStatus,
         onProgress: (loaded) {
-          if (!mounted) return;
+          if (!mounted || generation != _followGeneration) return;
           setState(() => _followProgress = '$loaded 部');
         },
       );
-      if (!mounted) return;
+      if (!mounted || generation != _followGeneration) return;
       setState(() {
         _followItems = items;
         _followLoaded = true;
@@ -342,7 +349,7 @@ class _LibraryPageState extends State<LibraryPage> {
     } catch (error) {
       if (mounted) setState(() => _followError = '加载 B 站追番失败：$error');
     } finally {
-      if (mounted) {
+      if (mounted && generation == _followGeneration) {
         setState(() {
           _followLoading = false;
           _followProgress = null;
@@ -388,6 +395,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _searchBangumi() async {
+    final generation = ++_searchGeneration;
     final keyword = _search.text.trim();
     if (keyword.isEmpty) return;
     final app = context.read<AppState>();
@@ -403,13 +411,21 @@ class _LibraryPageState extends State<LibraryPage> {
         limit: 40,
         options: _searchOptions,
       );
-      if (mounted) setState(() => _searchItems = items);
+      if (mounted && generation == _searchGeneration) {
+        setState(() => _searchItems = items);
+      }
     } on ApiException catch (error) {
-      if (mounted) setState(() => _searchError = error.message);
+      if (mounted && generation == _searchGeneration) {
+        setState(() => _searchError = error.message);
+      }
     } catch (error) {
-      if (mounted) setState(() => _searchError = '搜索失败：$error');
+      if (mounted && generation == _searchGeneration) {
+        setState(() => _searchError = '搜索失败：$error');
+      }
     } finally {
-      if (mounted) setState(() => _searchLoading = false);
+      if (mounted && generation == _searchGeneration) {
+        setState(() => _searchLoading = false);
+      }
     }
   }
 
@@ -694,7 +710,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   Expanded(
                     child: SearchField(
                       controller: _collectionFilter,
-                      hintText: '在已加载的收藏里过滤标题',
+                      hintText: '搜索已加载的收藏',
                       onChanged: (_) => _filterDebounce.run(() {
                         if (mounted) setState(() {});
                       }),
@@ -823,7 +839,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   Expanded(
                     child: SearchField(
                       controller: _biliFilter,
-                      hintText: '在已加载的番剧里过滤标题',
+                      hintText: '搜索已加载的番剧',
                       onChanged: (_) => _filterDebounce.run(() {
                         if (mounted) setState(() {});
                       }),
@@ -860,14 +876,14 @@ class _LibraryPageState extends State<LibraryPage> {
                         for (var i = 0; i < sorts.length; i++) ...[
                           PopupMenuItem(
                             label:
-                                '${sorts[i].name}${sorts[i].ascendingAllowed ? ' · 从高到低' : ''}',
+                                '${sorts[i].name}${sorts[i].ascendingAllowed ? ' 从高到低' : ''}',
                             checked:
                                 _biliSortIndex == i && _biliSortAscending == 0,
                             onPressed: () => _setBiliSort(i, 0),
                           ),
                           if (sorts[i].ascendingAllowed)
                             PopupMenuItem(
-                              label: '${sorts[i].name} · 从低到高',
+                              label: '${sorts[i].name} 从低到高',
                               checked:
                                   _biliSortIndex == i &&
                                   _biliSortAscending == 1,
@@ -955,7 +971,7 @@ class _LibraryPageState extends State<LibraryPage> {
               ? (activeFilterCount > 0 || _biliLoaded)
                     ? NullStatus(
                         label: '没有符合条件的番剧',
-                        description: '把年份、地区或风格放宽一点，或清空筛选再看看。',
+                        description: '请调整筛选条件',
                         illustration: Illustration.search,
                         action: OutlinedButton(
                           onPressed: () {
@@ -1029,7 +1045,7 @@ class _LibraryPageState extends State<LibraryPage> {
       final confirmed = await confirmDialog(
         context,
         title: '全选 $_biliTotal 部番剧？',
-        message: '会先加载当前筛选下的全部索引，再全部选中；条目很多时耗时会久一些。',
+        message: '会先加载当前筛选下的全部索引，再全部选中；加载可能需要较长时间。',
         confirm: '全选',
       );
       if (!confirmed || !mounted) return;
@@ -1078,7 +1094,10 @@ class _LibraryPageState extends State<LibraryPage> {
         for (final ref in selectable) {
           _selected[_selectionKey(ref)] = ref;
         }
-        _biliHasNext = false;
+        _biliHasNext = hasNext;
+        if (hasNext) {
+          _biliError = '已加载前 6000 部，仍有更多结果，请缩小筛选范围。';
+        }
       });
     } on ApiException catch (error) {
       if (mounted) setState(() => _biliError = error.message);
@@ -1209,7 +1228,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   Expanded(
                     child: SearchField(
                       controller: _followFilter,
-                      hintText: '在已加载的追番里过滤标题',
+                      hintText: '搜索已加载的追番',
                       onChanged: (_) => _filterDebounce.run(() {
                         if (mounted) setState(() {});
                       }),
@@ -1282,13 +1301,6 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Widget _searchTab() {
-    final scheme = context.colorScheme;
-    final options = _searchOptions;
-    final yearLabel = options.yearFrom == null && options.yearTo == null
-        ? '年份'
-        : options.yearFrom == options.yearTo
-        ? '${options.yearFrom}'
-        : '${options.yearFrom ?? '…'}-${options.yearTo ?? '…'}';
     return Column(
       children: [
         Padding(
@@ -1316,52 +1328,19 @@ class _LibraryPageState extends State<LibraryPage> {
                 ],
               ),
               const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
+              Row(
                 children: [
-                  Chip(
-                    label: '类型：${_bangumiTypes[options.type] ?? options.type}',
-                    // 默认「动画」不算用户主动筛选，弱化显示减少噪声。
-                    selected: options.type != 2,
-                    onPressed: _openSearchOptions,
-                  ),
-                  Chip(
-                    label: '排序：${_bangumiSorts[options.sort] ?? options.sort}',
-                    selected: options.sort != 'match',
-                    onPressed: _openSearchOptions,
-                  ),
-                  Chip(
-                    label: yearLabel,
-                    selected:
-                        options.yearFrom != null || options.yearTo != null,
-                    onPressed: _openSearchOptions,
-                  ),
-                  Chip(
-                    label: options.minRating == null
-                        ? '评分'
-                        : '≥ ${options.minRating!.toStringAsFixed(1)} 分',
-                    selected: options.minRating != null,
-                    onPressed: _openSearchOptions,
-                  ),
                   TextButton(
                     onPressed: _openSearchOptions,
-                    child: const Text('更多筛选'),
+                    child: const Text('筛选'),
                   ),
+                  const Spacer(),
                   if (_searchItems.isNotEmpty)
                     TextButton(
                       onPressed: () => _selectAll(_searchItems),
                       child: const Text('全选结果'),
                     ),
                 ],
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '在 Bangumi 全站搜索；类型、年份、评分和排序都会带到接口。',
-                style: AppTextStyle.caption2
-                    .of(context)
-                    .copyWith(color: scheme.onSurfaceVariant),
               ),
             ],
           ),
@@ -1373,8 +1352,8 @@ class _LibraryPageState extends State<LibraryPage> {
               ? _Loading(text: '正在搜索 Bangumi…')
               : !_searchDone
               ? const NullStatus(
-                  label: '直接搜番添加',
-                  description: '搜到的条目不需要加载整个收藏，选中后一起加入谱。',
+                  label: '搜索番剧',
+                  description: '搜索并选择要添加的作品',
                   illustration: Illustration.search,
                 )
               : _searchItems.isEmpty
@@ -1509,7 +1488,7 @@ class _LibraryCard extends StatelessWidget {
                       color: const Color(0x99000000),
                       alignment: Alignment.center,
                       child: const Text(
-                        '已在谱里',
+                        '已添加',
                         style: TextStyle(
                           color: Color(0xB3FFFFFF),
                           fontSize: 12,
@@ -1578,7 +1557,7 @@ class _LibraryCard extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            score == null ? source : '$source · ${score.toStringAsFixed(1)}',
+            score == null ? source : '$source ${score.toStringAsFixed(1)}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: AppTextStyle.caption2

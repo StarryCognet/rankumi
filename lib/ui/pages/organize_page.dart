@@ -434,7 +434,7 @@ class _OrganizePageState extends State<OrganizePage> {
       if (item.ref.bangumiScore != null)
         'BGM ${item.ref.bangumiScore!.toStringAsFixed(1)}',
       if (item.note != null) '有短评',
-    ].join(' · ');
+    ].join(' ');
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Surface(
@@ -608,7 +608,7 @@ class _OrganizePageState extends State<OrganizePage> {
           ),
           children: [
             Text(
-              '还剩 $remaining 部 · 键盘 1–${_controller.board.tiers.length.clamp(1, 9)} 直接打档，空格跳过',
+              '剩余 $remaining 部',
               style: AppTextStyle.caption1
                   .of(context)
                   .copyWith(color: scheme.onSurfaceVariant),

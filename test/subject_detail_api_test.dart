@@ -131,11 +131,14 @@ void main() {
       1,
       type: 3,
       rate: 9,
-      epStatus: 5,
     );
     expect(posted?['type'], 3);
     expect(posted?['rate'], 9);
-    expect(posted?['ep_status'], 5);
+    expect(posted?.containsKey('ep_status'), isFalse);
+    expect(posted?.containsKey('vol_status'), isFalse);
+    expect(posted?.containsKey('private'), isFalse);
+    expect(posted?.containsKey('tags'), isFalse);
+    expect(posted?.containsKey('comment'), isFalse);
   });
 
   test('本周高分合并去重后按评分倒序', () async {

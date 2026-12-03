@@ -82,15 +82,61 @@ class AppDatabase {
 
   Future<List<Map<String, dynamic>>> loadBoards() async {
     final rows = await db.query('boards', orderBy: 'updated_at DESC');
-    return rows
-        .map((row) => jsonDecode(row['data'] as String) as Map<String, dynamic>)
-        .toList();
+    final valid = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      try {
+        valid.add(jsonDecode(row['data'] as String) as Map<String, dynamic>);
+      } catch (error) {
+        stderr.writeln('榜单 JSON 损坏（${row['id']}）：$error');
+      }
+    }
+    return valid;
   }
 
   Future<Map<String, dynamic>?> loadBoard(String id) async {
     final rows = await db.query('boards', where: 'id = ?', whereArgs: [id]);
     if (rows.isEmpty) return null;
     return jsonDecode(rows.first['data'] as String) as Map<String, dynamic>;
+  }
+
+  /// 将删除和恢复各自作为一个原子操作。
+  Future<void> moveBoardToTrash(Map<String, dynamic> json) async {
+    await db.transaction((txn) async {
+      await txn.insert('trash', {
+        'id': json['id'],
+        'title': json['title'] ?? '未命名谱',
+        'data': jsonEncode(json),
+        'deleted_at': DateTime.now().millisecondsSinceEpoch,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      await txn.delete('boards', where: 'id = ?', whereArgs: [json['id']]);
+    });
+  }
+
+  Future<void> restoreBoardFromTrash(Map<String, dynamic> json) async {
+    await db.transaction((txn) async {
+      await txn.insert('boards', {
+        'id': json['id'],
+        'title': json['title'],
+        'mode': json['mode'],
+        'data': jsonEncode(json),
+        'updated_at': json['updatedAt'] ?? DateTime.now().millisecondsSinceEpoch,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      await txn.delete('trash', where: 'id = ?', whereArgs: [json['id']]);
+    });
+  }
+
+  Future<void> upsertBoards(List<Map<String, dynamic>> entries) async {
+    await db.transaction((txn) async {
+      for (final json in entries) {
+        await txn.insert('boards', {
+          'id': json['id'],
+          'title': json['title'],
+          'mode': json['mode'],
+          'data': jsonEncode(json),
+          'updated_at': json['updatedAt'] ?? DateTime.now().millisecondsSinceEpoch,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    });
   }
 
   Future<void> deleteBoard(String id) async {
@@ -109,9 +155,15 @@ class AppDatabase {
 
   Future<List<Map<String, dynamic>>> loadTrashedBoards() async {
     final rows = await db.query('trash', orderBy: 'deleted_at DESC');
-    return rows
-        .map((row) => jsonDecode(row['data'] as String) as Map<String, dynamic>)
-        .toList();
+    final valid = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      try {
+        valid.add(jsonDecode(row['data'] as String) as Map<String, dynamic>);
+      } catch (error) {
+        stderr.writeln('回收站记录损坏（${row['id']}）：$error');
+      }
+    }
+    return valid;
   }
 
   Future<void> removeTrashedBoard(String id) async {

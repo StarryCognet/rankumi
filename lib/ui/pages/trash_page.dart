@@ -41,7 +41,7 @@ class TrashPage extends StatelessWidget {
       body: items.isEmpty
           ? NullStatus(
               label: '回收站是空的',
-              description: '删除的谱会先放在这里，可以恢复或彻底清空。',
+              description: '最近删除的榜单，可以恢复或彻底清空。',
               illustration: Illustration.search,
             )
           : ListView(
@@ -76,7 +76,7 @@ class TrashPage extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 subtitle: Text(
-                                  '${board.mode.label} · ${board.items.length} 部',
+                                  '${board.mode.label} ${board.items.length} 部',
                                 ),
                                 trailing: PopupAnchor(
                                   targetBuilder: (open) => IconButton(

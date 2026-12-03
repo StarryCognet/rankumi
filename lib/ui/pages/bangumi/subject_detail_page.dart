@@ -56,17 +56,26 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
     setState(() {
       _loading = true;
       _error = null;
+      _collectionError = null;
     });
     final app = context.read<AppState>();
     try {
       final detail = await app.bangumi.getSubjectDetail(widget.subjectId);
       if (detail == null) throw ApiException('条目不存在或接口返回为空。');
+      // 附属接口失败不应导致整张详情页空白。
+      Future<T> fallback<T>(Future<T> task, T empty) async {
+        try {
+          return await task;
+        } catch (_) {
+          return empty;
+        }
+      }
       final results = await Future.wait<Object?>([
-        app.bangumi.getEpisodes(widget.subjectId),
-        app.bangumi.getCharacters(widget.subjectId),
-        app.bangumi.getStaff(widget.subjectId),
-        app.bangumi.getRelations(widget.subjectId),
-        app.bangumi.getComments(widget.subjectId),
+        fallback(app.bangumi.getEpisodes(widget.subjectId), <BangumiEpisode>[]),
+        fallback(app.bangumi.getCharacters(widget.subjectId), <BangumiCharacter>[]),
+        fallback(app.bangumi.getStaff(widget.subjectId), <BangumiStaff>[]),
+        fallback(app.bangumi.getRelations(widget.subjectId), <BangumiRelation>[]),
+        fallback(app.bangumi.getComments(widget.subjectId), <BangumiComment>[]),
         _loadMyCollection(app),
       ]);
       if (!mounted) return;
@@ -91,8 +100,9 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
   Future<BangumiMyCollection?> _loadMyCollection(AppState app) async {
     try {
       return await app.bangumi.getMyCollection(widget.subjectId);
-    } catch (_) {
-      // 令牌失效或接口异常不影响详情主体。
+    } catch (error) {
+      // 附属资料失败不阻塞详情，但绝不把读取失败当作未收藏。
+      _collectionError = '读取收藏失败：$error';
       return null;
     }
   }
@@ -103,17 +113,23 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
     required int rate,
   }) async {
     if (_updatingCollection) return;
+    if (_collectionError != null) return;
     setState(() {
       _updatingCollection = true;
       _collectionError = null;
     });
     try {
+      if (app.webSession.isLoggedIn && app.webSession.username != null) {
+        final tokenAccount = await app.bangumi.getMe();
+        if (tokenAccount?.username.toLowerCase() !=
+            app.webSession.username!.toLowerCase()) {
+          throw AuthException('Bangumi 令牌账号与网页登录账号不同，请重新登录');
+        }
+      }
       await app.bangumi.updateMyCollection(
         widget.subjectId,
         type: type,
         rate: rate,
-        epStatus: _myCollection?.epStatus ?? 0,
-        comment: _myCollection?.comment ?? '',
       );
       final fresh = await app.bangumi.getMyCollection(widget.subjectId);
       if (!mounted) return;
@@ -235,7 +251,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 4),
                           child: Text(
-                            '${detail.rank != null ? '#${detail.rank} · ' : ''}'
+                            '${detail.rank != null ? '#${detail.rank} ' : ''}'
                             '${detail.ratingTotal} 人评分',
                             style: AppTextStyle.caption1
                                 .of(context)
@@ -575,7 +591,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
       if (count > maxCount) maxCount = count;
     }
     return _Section(
-      title: '评分分布 · ${detail.ratingTotal} 人',
+      title: '评分分布 ${detail.ratingTotal} 人',
       child: Column(
         children: [
           for (var score = 10; score >= 1; score--)
@@ -781,7 +797,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
     }
     final labels = {0: '章节', 1: 'SP', 2: 'OP', 3: 'ED'};
     return _Section(
-      title: '章节 · ${_episodes.length}',
+      title: '章节 ${_episodes.length}',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -834,7 +850,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
                                 if (episode.airDate.isNotEmpty) episode.airDate,
                                 if (episode.duration.isNotEmpty)
                                   episode.duration,
-                              ].join(' · '),
+                              ].join(' '),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyle.caption2

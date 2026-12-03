@@ -42,13 +42,59 @@ class ExportService {
     mimeTypes: ['application/json'],
   );
 
-  static Future<List<Uint8List>> renderPngs(Board board) async {
+  /// 仅生成第一页预览；页数仍由布局引擎计算。
+  static Future<(Uint8List?, int)> renderPreview(Board board) async {
+    final preview = board.copy();
+    preview.style.width = preview.style.width.clamp(720, 1080);
+    final plan = BoardLayoutEngine.build(
+      preview,
+      preview.style,
+      maxPageHeight: maxPageHeight,
+    );
+    if (plan.pages.isEmpty) return (null, 0);
+    final covers = await _loadCovers(
+      preview,
+      onlyKeys: {
+        for (final section in plan.pages.first.sections)
+          for (final card in section.cards) card.key,
+      },
+    );
+    try {
+      final image = await ExportRenderer.renderPage(
+        board: preview,
+        page: plan.pages.first,
+        scale: plan.scale,
+        covers: covers,
+      );
+      try {
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        return (bytes?.buffer.asUint8List(), plan.pageCount);
+      } finally {
+        image.dispose();
+      }
+    } finally {
+      for (final cover in covers.values) {
+        cover.dispose();
+      }
+    }
+  }
+
+  static Future<List<Uint8List>> renderPngs(
+    Board board, {
+    void Function(int count)? onMissingCovers,
+  }) async {
     final plan = BoardLayoutEngine.build(
       board,
       board.style,
       maxPageHeight: maxPageHeight,
     );
     final covers = await _loadCovers(board);
+    if (onMissingCovers != null) {
+      final missing = board.items.where((item) =>
+        item.ref.coverUrl?.isNotEmpty == true &&
+        !covers.containsKey(item.ref.key)).length;
+      onMissingCovers(missing);
+    }
     final pngs = <Uint8List>[];
     try {
       for (final page in plan.pages) {
@@ -73,9 +119,13 @@ class ExportService {
     return pngs;
   }
 
-  static Future<Map<String, ui.Image>> _loadCovers(Board board) async {
+  static Future<Map<String, ui.Image>> _loadCovers(
+    Board board, {
+    Set<String>? onlyKeys,
+  }) async {
     final entries = <MapEntry<String, String>>[];
     for (final item in board.items) {
+      if (onlyKeys != null && !onlyKeys.contains(item.ref.key)) continue;
       final url = item.ref.coverUrl;
       if (url != null && url.isNotEmpty) {
         entries.add(MapEntry(item.ref.key, url));
@@ -155,7 +205,12 @@ class ExportService {
       final name = names?.length == pngs.length
           ? _baseName(names![i])
           : '$base-${i + 1}';
-      final path = p.join(directory, '$name.png');
+      var path = p.join(directory, '$name.png');
+      var suffix = 2;
+      while (await File(path).exists()) {
+        path = p.join(directory, '$name-$suffix.png');
+        suffix++;
+      }
       await File(path).writeAsBytes(pngs[i], flush: true);
     }
     return directory;

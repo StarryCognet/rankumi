@@ -68,20 +68,20 @@ class SettingsTab extends StatelessWidget {
                       context,
                       glyph: AppGlyphs.grid,
                       title: '全部番剧',
-                      subtitle: '跨谱聚合，看每部番分别在哪些谱里',
+                      subtitle: '查看所有榜单中的作品',
                       page: const AllItemsPage(),
                     ),
                     _navRow(
                       context,
                       glyph: AppGlyphs.compare,
-                      title: '数据洞察',
-                      subtitle: '评分分布、口味分歧、最高分',
+                      title: '统计',
+                      subtitle: '评分统计',
                       page: const StatsPage(),
                     ),
                     DecorationListItem(
                       leading: const GlyphIcon(AppGlyphs.trash),
                       title: Text('回收站（${app.trashedBoards.length}）'),
-                      subtitle: const Text('删除的谱会先放在这里'),
+                      subtitle: const Text('最近删除的榜单'),
                       onPressed: () =>
                           BaseNavigator.push<void>(context, const TrashPage()),
                     ),
@@ -96,7 +96,7 @@ class SettingsTab extends StatelessWidget {
                       glyph: AppGlyphs.star,
                       title: '外观',
                       subtitle:
-                          '${_presetOf(app).name} · ${_modeLabel(app.themeMode)}',
+                          '${_presetOf(app).name} ${_modeLabel(app.themeMode)}',
                       page: const AppearanceSettingsPage(),
                     ),
                     _navRow(
@@ -112,7 +112,7 @@ class SettingsTab extends StatelessWidget {
                       context,
                       glyph: AppGlyphs.exportArrow,
                       title: '数据与备份',
-                      subtitle: '${app.boards.length} 张谱 · 备份、缓存与数据文件',
+                      subtitle: '${app.boards.length} 张榜单',
                       page: const DataSettingsPage(),
                     ),
                     _PerformanceRow(app: app),
@@ -126,19 +126,10 @@ class SettingsTab extends StatelessWidget {
                       context,
                       glyph: AppGlyphs.info,
                       title: '关于番谱',
-                      subtitle: '版本 ${app.appVersion} · 开源许可与链接',
+                      subtitle: '版本 ${app.appVersion}，开源信息',
                       page: const AboutPage(),
                     ),
                   ],
-                ),
-                const SizedBox(height: 24),
-                Center(
-                  child: Text(
-                    '看过的番，终有一谱。',
-                    style: AppTextStyle.caption1
-                        .of(context)
-                        .copyWith(color: context.colorScheme.onSurfaceVariant),
-                  ),
                 ),
               ],
             ),
@@ -188,7 +179,7 @@ class _AccountHeader extends StatelessWidget {
     final scheme = context.colorScheme;
     final status = app.isLoggedIn
         ? (app.isBiliLoggedIn ? 'Bangumi 与 B 站均已登录' : 'Bangumi 已登录')
-        : (app.isBiliLoggedIn ? 'B 站已登录 · 点这里登录 Bangumi' : '未登录也能用 · 点这里登录');
+        : (app.isBiliLoggedIn ? 'B站已登录' : '未登录');
     return PressRegion(
       onTap: () =>
           BaseNavigator.push<void>(context, const AccountSettingsPage()),
