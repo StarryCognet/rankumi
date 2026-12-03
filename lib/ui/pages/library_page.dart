@@ -70,6 +70,7 @@ class _LibraryPageState extends State<LibraryPage> {
   List<AnimeRef> _biliItems = [];
   bool _biliLoading = false;
   bool _biliLoaded = false;
+  bool _biliReloadPending = false;
   bool _biliBulkLoading = false;
   int _biliPage = 0;
   int _biliTotal = 0;
@@ -92,6 +93,8 @@ class _LibraryPageState extends State<LibraryPage> {
   List<AnimeRef> _searchItems = [];
   bool _searchLoading = false;
   bool _searchDone = false;
+  int _searchGeneration = 0;
+  int _followGeneration = 0;
   String? _searchError;
   BangumiSearchOptions _searchOptions = const BangumiSearchOptions();
 
@@ -251,7 +254,11 @@ class _LibraryPageState extends State<LibraryPage> {
   int get _biliOrder => int.tryParse(_biliSortOption?.field ?? '3') ?? 3;
 
   Future<void> _loadBili({bool next = false, bool force = false}) async {
-    if (_biliLoading || _biliBulkLoading) return;
+    if (_biliLoading) {
+      if (!next) _biliReloadPending = true;
+      return;
+    }
+    if (_biliBulkLoading) return;
     final app = context.read<AppState>();
     setState(() {
       _biliLoading = true;
@@ -270,7 +277,7 @@ class _LibraryPageState extends State<LibraryPage> {
         sort: _biliSortAscending,
         forceRefresh: force,
       );
-      if (!mounted) return;
+      if (!mounted || _biliReloadPending) return;
       setState(() {
         if (!next) {
           _biliItems = result.items;
@@ -297,7 +304,13 @@ class _LibraryPageState extends State<LibraryPage> {
     } catch (error) {
       if (mounted) setState(() => _biliError = 'B 站索引加载失败：$error');
     } finally {
-      if (mounted) setState(() => _biliLoading = false);
+      if (mounted) {
+        setState(() => _biliLoading = false);
+        if (_biliReloadPending) {
+          _biliReloadPending = false;
+          _loadBili(force: true);
+        }
+      }
     }
   }
 
@@ -314,6 +327,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _loadFollows({bool force = false}) async {
+    final generation = ++_followGeneration;
     final app = context.read<AppState>();
     if (!app.isBiliLoggedIn) return;
     setState(() {
@@ -326,11 +340,11 @@ class _LibraryPageState extends State<LibraryPage> {
       final items = await app.biliSession.fetchFollows(
         followStatus: _followStatus,
         onProgress: (loaded) {
-          if (!mounted) return;
+          if (!mounted || generation != _followGeneration) return;
           setState(() => _followProgress = '$loaded 部');
         },
       );
-      if (!mounted) return;
+      if (!mounted || generation != _followGeneration) return;
       setState(() {
         _followItems = items;
         _followLoaded = true;
@@ -342,7 +356,7 @@ class _LibraryPageState extends State<LibraryPage> {
     } catch (error) {
       if (mounted) setState(() => _followError = '加载 B 站追番失败：$error');
     } finally {
-      if (mounted) {
+      if (mounted && generation == _followGeneration) {
         setState(() {
           _followLoading = false;
           _followProgress = null;
@@ -388,6 +402,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _searchBangumi() async {
+    final generation = ++_searchGeneration;
     final keyword = _search.text.trim();
     if (keyword.isEmpty) return;
     final app = context.read<AppState>();
@@ -403,13 +418,21 @@ class _LibraryPageState extends State<LibraryPage> {
         limit: 40,
         options: _searchOptions,
       );
-      if (mounted) setState(() => _searchItems = items);
+      if (mounted && generation == _searchGeneration) {
+        setState(() => _searchItems = items);
+      }
     } on ApiException catch (error) {
-      if (mounted) setState(() => _searchError = error.message);
+      if (mounted && generation == _searchGeneration) {
+        setState(() => _searchError = error.message);
+      }
     } catch (error) {
-      if (mounted) setState(() => _searchError = '搜索失败：$error');
+      if (mounted && generation == _searchGeneration) {
+        setState(() => _searchError = '搜索失败：$error');
+      }
     } finally {
-      if (mounted) setState(() => _searchLoading = false);
+      if (mounted && generation == _searchGeneration) {
+        setState(() => _searchLoading = false);
+      }
     }
   }
 
@@ -1078,7 +1101,10 @@ class _LibraryPageState extends State<LibraryPage> {
         for (final ref in selectable) {
           _selected[_selectionKey(ref)] = ref;
         }
-        _biliHasNext = false;
+        _biliHasNext = hasNext;
+        if (hasNext) {
+          _biliError = '已加载前 6000 部，仍有更多结果，请缩小筛选范围。';
+        }
       });
     } on ApiException catch (error) {
       if (mounted) setState(() => _biliError = error.message);

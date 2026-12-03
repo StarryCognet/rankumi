@@ -61,12 +61,20 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
     try {
       final detail = await app.bangumi.getSubjectDetail(widget.subjectId);
       if (detail == null) throw ApiException('条目不存在或接口返回为空。');
+      // 附属接口失败不应导致整张详情页空白。
+      Future<T> fallback<T>(Future<T> task, T empty) async {
+        try {
+          return await task;
+        } catch (_) {
+          return empty;
+        }
+      }
       final results = await Future.wait<Object?>([
-        app.bangumi.getEpisodes(widget.subjectId),
-        app.bangumi.getCharacters(widget.subjectId),
-        app.bangumi.getStaff(widget.subjectId),
-        app.bangumi.getRelations(widget.subjectId),
-        app.bangumi.getComments(widget.subjectId),
+        fallback(app.bangumi.getEpisodes(widget.subjectId), <BangumiEpisode>[]),
+        fallback(app.bangumi.getCharacters(widget.subjectId), <BangumiCharacter>[]),
+        fallback(app.bangumi.getStaff(widget.subjectId), <BangumiStaff>[]),
+        fallback(app.bangumi.getRelations(widget.subjectId), <BangumiRelation>[]),
+        fallback(app.bangumi.getComments(widget.subjectId), <BangumiComment>[]),
         _loadMyCollection(app),
       ]);
       if (!mounted) return;

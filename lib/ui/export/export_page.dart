@@ -56,6 +56,18 @@ class _ExportPageState extends State<ExportPage> {
     final board = source.copy();
     board.mode = mode;
     if (_topN > 0 && board.items.length > _topN) {
+      if (mode == BoardMode.score) {
+        board.items.sort(
+          (a, b) => b.effectiveRate.compareTo(a.effectiveRate),
+        );
+      } else if (mode == BoardMode.tier) {
+        final order = {
+          for (var i = 0; i < board.tiers.length; i++) board.tiers[i].id: i,
+        };
+        board.items.sort((a, b) =>
+          (order[a.tierId] ?? board.tiers.length)
+            .compareTo(order[b.tierId] ?? board.tiers.length));
+      }
       board.items.removeRange(_topN, board.items.length);
     }
     return board;
@@ -109,11 +121,11 @@ class _ExportPageState extends State<ExportPage> {
     });
     try {
       final boards = _boardsToExport();
-      final pngs = await ExportService.renderPngs(boards.first);
+      final result = await ExportService.renderPreview(boards.first);
       if (!mounted || generation != _generation) return;
       setState(() {
-        _preview = pngs.isEmpty ? null : pngs.first;
-        _pageCount = pngs.length;
+        _preview = result.$1;
+        _pageCount = result.$2;
       });
     } catch (error) {
       if (!mounted || generation != _generation) return;

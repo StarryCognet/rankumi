@@ -42,6 +42,35 @@ class ExportService {
     mimeTypes: ['application/json'],
   );
 
+  /// 仅生成第一页预览；页数仍由布局引擎计算。
+  static Future<(Uint8List?, int)> renderPreview(Board board) async {
+    final plan = BoardLayoutEngine.build(
+      board,
+      board.style,
+      maxPageHeight: maxPageHeight,
+    );
+    if (plan.pages.isEmpty) return (null, 0);
+    final covers = await _loadCovers(board);
+    try {
+      final image = await ExportRenderer.renderPage(
+        board: board,
+        page: plan.pages.first,
+        scale: plan.scale,
+        covers: covers,
+      );
+      try {
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        return (bytes?.buffer.asUint8List(), plan.pageCount);
+      } finally {
+        image.dispose();
+      }
+    } finally {
+      for (final cover in covers.values) {
+        cover.dispose();
+      }
+    }
+  }
+
   static Future<List<Uint8List>> renderPngs(Board board) async {
     final plan = BoardLayoutEngine.build(
       board,

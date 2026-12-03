@@ -197,7 +197,7 @@ class _Stats {
     final sources = <String, int>{};
     for (final board in app.boards) {
       for (final item in board.items) {
-        final key = item.ref.displayTitle.trim().toLowerCase();
+        final key = item.ref.dedupeKeys.first;
         final existing = byTitle[key];
         if (existing == null ||
             (existing.effectiveRate == 0 && item.effectiveRate > 0)) {

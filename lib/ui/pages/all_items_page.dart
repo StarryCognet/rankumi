@@ -140,7 +140,7 @@ class _AllItemsPageState extends State<AllItemsPage> {
     final map = <String, _Entry>{};
     for (final board in app.boards) {
       for (final item in board.items) {
-        final key = item.ref.displayTitle.trim().toLowerCase();
+        final key = item.ref.dedupeKeys.first;
         final existing = map[key];
         if (existing == null) {
           map[key] = _Entry(

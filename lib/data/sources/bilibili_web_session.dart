@@ -117,7 +117,7 @@ class BilibiliWebSession {
   Future<List<AnimeRef>> fetchFollows({
     int followStatus = 0,
     int type = 1,
-    int maxPages = 60,
+    int maxPages = 300,
     void Function(int loaded)? onProgress,
   }) async {
     final uid = _uid;
@@ -165,6 +165,9 @@ class BilibiliWebSession {
       }
       onProgress?.call(result.length);
       if (list.length < 30) break;
+      if (page == maxPages) {
+        throw ApiException('追番数量超过单次读取上限，请缩小范围后重试');
+      }
       await Future<void>.delayed(const Duration(milliseconds: 120));
     }
     return result;
