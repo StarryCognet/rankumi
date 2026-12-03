@@ -155,9 +155,15 @@ class AppDatabase {
 
   Future<List<Map<String, dynamic>>> loadTrashedBoards() async {
     final rows = await db.query('trash', orderBy: 'deleted_at DESC');
-    return rows
-        .map((row) => jsonDecode(row['data'] as String) as Map<String, dynamic>)
-        .toList();
+    final valid = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      try {
+        valid.add(jsonDecode(row['data'] as String) as Map<String, dynamic>);
+      } catch (error) {
+        stderr.writeln('回收站记录损坏（${row['id']}）：$error');
+      }
+    }
+    return valid;
   }
 
   Future<void> removeTrashedBoard(String id) async {

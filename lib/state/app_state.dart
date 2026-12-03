@@ -200,7 +200,7 @@ class AppState extends ChangeNotifier {
   Future<void> _verifyBiliSession() async {
     if (!biliSession.isLoggedIn) return;
     final ok = await biliSession.verify();
-    if (!ok) return;
+    if (ok != true) return;
     final uid = biliSession.uid;
     if (uid != null) {
       await secure.saveBiliSession(

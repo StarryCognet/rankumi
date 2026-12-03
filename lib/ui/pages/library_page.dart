@@ -100,13 +100,6 @@ class _LibraryPageState extends State<LibraryPage> {
 
   static const _statusLabels = ['全部', '想看', '看过', '在看', '搁置', '抛弃'];
   static const _followStatusLabels = ['全部', '想看', '在看', '看过'];
-  static const _bangumiTypes = {1: '书籍', 2: '动画', 3: '音乐', 4: '游戏', 6: '三次元'};
-  static const _bangumiSorts = {
-    'match': '匹配度',
-    'heat': '热度',
-    'rank': '排名',
-    'score': '评分',
-  };
   static const _webStatuses = <String?>[
     null,
     BangumiWebStatus.wish,
@@ -1309,12 +1302,6 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Widget _searchTab() {
     final scheme = context.colorScheme;
-    final options = _searchOptions;
-    final yearLabel = options.yearFrom == null && options.yearTo == null
-        ? '年份'
-        : options.yearFrom == options.yearTo
-        ? '${options.yearFrom}'
-        : '${options.yearFrom ?? '…'}-${options.yearTo ?? '…'}';
     return Column(
       children: [
         Padding(

@@ -381,8 +381,10 @@ class BoardController extends ChangeNotifier {
     if (scored.isEmpty) return 0;
     scored.sort((a, b) => b.$2.compareTo(a.$2));
     final targets = <String, String?>{};
+    var tieStart = 0;
     for (var i = 0; i < scored.length; i++) {
-      final tierIndex = (i * board.tiers.length) ~/ scored.length;
+      if (i > 0 && scored[i].$2 != scored[i - 1].$2) tieStart = i;
+      final tierIndex = (tieStart * board.tiers.length) ~/ scored.length;
       targets[scored[i].$1.ref.key] =
           board.tiers[tierIndex.clamp(0, board.tiers.length - 1)].id;
     }
@@ -436,8 +438,8 @@ class BoardController extends ChangeNotifier {
     final tierOrder = {for (var i = 0; i < board.tiers.length; i++) board.tiers[i].id: i};
     final indexed = board.items.indexed.toList();
     indexed.sort((a, b) {
-      final ta = a.$2.tierId == null ? board.tiers.length : tierOrder[a.$2.tierId]!;
-      final tb = b.$2.tierId == null ? board.tiers.length : tierOrder[b.$2.tierId]!;
+      final ta = tierOrder[a.$2.tierId] ?? board.tiers.length;
+      final tb = tierOrder[b.$2.tierId] ?? board.tiers.length;
       if (ta != tb) return ta.compareTo(tb);
       final sa = _scoreOf(a.$2);
       final sb = _scoreOf(b.$2);
