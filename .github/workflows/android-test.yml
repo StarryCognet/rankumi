@@ -41,6 +41,11 @@ jobs:
           set -o pipefail
           flutter analyze --no-fatal-infos 2>&1 | tee analyze.log
 
+      - name: Install Linux native test headers
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends pkg-config libgtk-3-dev libx11-dev libxi-dev
+
       - name: Unit tests
         id: tests
         continue-on-error: true
