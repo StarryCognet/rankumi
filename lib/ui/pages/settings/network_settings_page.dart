@@ -50,7 +50,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
         title: '代理已应用',
         message: _proxy.text.trim().isEmpty
             ? '已恢复跟随系统代理。'
-            : '后续请求会走 ${_proxy.text.trim()}，不用重启 App。',
+            : '后续请求会走 ${_proxy.text.trim()}。',
       );
     } catch (error) {
       if (mounted) setState(() => _error = '保存代理失败：$error');

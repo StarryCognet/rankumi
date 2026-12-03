@@ -77,8 +77,8 @@ class _DuelIdle extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '每次只给你两部番，选更喜欢的那个。比较次数大约是 n log n，'
-                    '排完会写回「数字」榜的全序。',
+                    '每次选择更喜欢的一部，'
+                    '完成后生成排名。',
                     textAlign: TextAlign.center,
                     style: AppTextStyle.callout
                         .of(context)
@@ -92,7 +92,7 @@ class _DuelIdle extends StatelessWidget {
                     children: [
                       _StatPill(text: '$count 部待排'),
                       if (enough) _StatPill(text: '预计 $estimate 次选择'),
-                      const _StatPill(text: '随时可中断'),
+                      
                     ],
                   ),
                   const SizedBox(height: 20),
@@ -104,7 +104,7 @@ class _DuelIdle extends StatelessWidget {
                   if (enough) ...[
                     const SizedBox(height: 10),
                     Text(
-                      '顺序会被打乱，避免被现有名次带偏。',
+                      '作品顺序将随机排列。',
                       style: AppTextStyle.caption1
                           .of(context)
                           .copyWith(color: scheme.onSurfaceVariant),

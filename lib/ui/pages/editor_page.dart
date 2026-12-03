@@ -156,7 +156,7 @@ class _EditorPageState extends State<EditorPage> {
             ),
             const SizedBox(height: 8),
             Text(
-              item.note ?? '今天就看这部吧。',
+              item.note ?? '已随机选中',
               textAlign: TextAlign.center,
               style: AppTextStyle.footnote.of(context),
             ),
@@ -254,7 +254,7 @@ class _EditorPageState extends State<EditorPage> {
                             ),
                             Text(
                               board.subtitle.isEmpty
-                                  ? '${board.items.length} 部 · 点标题可改名'
+                                  ? '${board.items.length} 部番剧'
                                   : board.subtitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,

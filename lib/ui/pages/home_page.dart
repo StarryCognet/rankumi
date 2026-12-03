@@ -130,7 +130,7 @@ class _HomeTabState extends State<HomeTab> {
                     if (app.boards.isEmpty)
                       NullStatus(
                         label: '还没有谱',
-                        description: '新建一张，把看过的番拖进去。',
+                        description: '点击新建榜单开始添加番剧。',
                         illustration: Illustration.search,
                         action: FilledButton(
                           onPressed: () => HomeActions.create(context),
@@ -187,13 +187,13 @@ class _HomeTabState extends State<HomeTab> {
                     const SizedBox(height: 26),
                     _SeasonStrip(
                       title: '今日新番',
-                      subtitle: 'Bangumi · 按评分',
+                      subtitle: 'Bangumi 评分排序',
                       load: (app) => app.bangumi.getCalendar(),
                     ),
                     const SizedBox(height: 22),
                     _SeasonStrip(
                       title: 'Bangumi 高分',
-                      subtitle: '本周新番 · 按评分',
+                      subtitle: '本周新番评分',
                       load: (app) => app.bangumi.getCalendarTopRated(),
                     ),
                     const SizedBox(height: 28),
@@ -282,7 +282,7 @@ class _HomeTabState extends State<HomeTab> {
                           onPressed: widget.onOpenSettings,
                           icon: const GlyphIcon(AppGlyphs.person, size: 16),
                           label: Text(
-                            '未登录也能用 · 登录只为导入私密收藏',
+                            '未登录 Bangumi',
                             style: AppTextStyle.caption1.of(context).copyWith(
                               color: scheme.onSurfaceVariant,
                             ),
@@ -464,7 +464,7 @@ class _BoardHeader extends StatelessWidget {
                 ),
               ),
               PopupMenuItem(
-                label: '数据洞察',
+                label: '统计',
                 glyph: AppGlyphs.compare,
                 onPressed: () => BaseNavigator.push<void>(
                   context,
@@ -534,8 +534,8 @@ class _ContinueCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '${board.mode.label} · ${board.items.length} 部'
-                      '${avg == null ? '' : ' · ${avg.toStringAsFixed(1)} 分'}',
+                      '${board.mode.label} ${board.items.length} 部'
+                      '${avg == null ? '' : ' ${avg.toStringAsFixed(1)} 分'}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.caption1.of(context).copyWith(
@@ -579,8 +579,8 @@ class _BoardCard extends StatelessWidget {
     final avg = board.averageRate;
     final updated = DateFormat('MM-dd HH:mm')
         .format(DateTime.fromMillisecondsSinceEpoch(board.updatedAt));
-    final meta = '${board.mode.label} · ${board.items.length} 部'
-        '${avg == null ? '' : ' · ${avg.toStringAsFixed(1)} 分'} · $updated';
+    final meta = '${board.mode.label} ${board.items.length} 部'
+        '${avg == null ? '' : ' ${avg.toStringAsFixed(1)} 分'} $updated';
     return PressRegion(
       onTap: onOpen,
       shape: AppShape.lg,
@@ -684,7 +684,7 @@ class _BoardCard extends StatelessWidget {
                   Text(
                     board.subtitle.isEmpty
                         ? meta
-                        : '${board.subtitle} · $meta',
+                        : '${board.subtitle} $meta',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.caption1.of(context).copyWith(
@@ -992,7 +992,7 @@ class _InsightCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '数据洞察',
+                      '统计',
                       style: AppTextStyle.headline.of(
                         context,
                         emphasized: true,
@@ -1000,7 +1000,7 @@ class _InsightCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '评分分布、和大众口味的分歧、最高分与来源构成。',
+                      '查看评分分布与统计',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.caption1
@@ -1084,7 +1084,7 @@ class _BangumiModuleCard extends StatelessWidget {
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
-                              loggedIn ? '已登录 · $userName' : '账户客户端',
+                              loggedIn ? '已登录 $userName' : 'Bangumi',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyle.caption2
@@ -1100,7 +1100,7 @@ class _BangumiModuleCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '收藏、时间线、条目详情、章节与制作人员，都在应用内查看。',
+                      '查看 Bangumi 收藏和条目资料',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.caption1

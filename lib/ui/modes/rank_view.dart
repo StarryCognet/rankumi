@@ -35,7 +35,7 @@ class RankView extends StatelessWidget {
       header: Padding(
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
         child: Text(
-          '按住右侧手柄拖动排序，第 1 名就是你最推荐的那部。',
+          '拖动手柄调整名次。',
           style: AppTextStyle.footnote
               .of(context)
               .copyWith(color: scheme.onSurfaceVariant),
@@ -129,7 +129,7 @@ class RankView extends StatelessWidget {
         'B站 ${item.ref.bilibiliScore!.toStringAsFixed(1)}',
       if (item.ref.eps != null) '${item.ref.eps} 话',
     ];
-    return parts.isEmpty ? '暂无评分信息' : parts.join(' · ');
+    return parts.isEmpty ? '未评分' : parts.join(' ');
   }
 }
 

@@ -140,8 +140,8 @@ class _ScoreViewState extends State<ScoreView> {
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
           child: Text(
-            '按你的 1–10 分分组。拖到别的分数会改分，拖到屏幕边缘会自动滚动；'
-            '原来的分级档位保持不变。',
+            '拖动作品可调整评分；'
+            '原有分级不变。',
             style: AppTextStyle.footnote
                 .of(context)
                 .copyWith(color: scheme.onSurfaceVariant),
@@ -327,7 +327,7 @@ class _ScoreGroup extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Text(
-                      '已收起 ${group.items.length} 部 · 点标题展开',
+                      '已收起 ${group.items.length} 部 点标题展开',
                       style: AppTextStyle.caption1
                           .of(context)
                           .copyWith(color: scheme.onSurfaceVariant),
