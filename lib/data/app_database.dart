@@ -93,6 +93,46 @@ class AppDatabase {
     return jsonDecode(rows.first['data'] as String) as Map<String, dynamic>;
   }
 
+  /// 将删除和恢复各自作为一个原子操作。
+  Future<void> moveBoardToTrash(Map<String, dynamic> json) async {
+    await db.transaction((txn) async {
+      await txn.insert('trash', {
+        'id': json['id'],
+        'title': json['title'] ?? '未命名谱',
+        'data': jsonEncode(json),
+        'deleted_at': DateTime.now().millisecondsSinceEpoch,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      await txn.delete('boards', where: 'id = ?', whereArgs: [json['id']]);
+    });
+  }
+
+  Future<void> restoreBoardFromTrash(Map<String, dynamic> json) async {
+    await db.transaction((txn) async {
+      await txn.insert('boards', {
+        'id': json['id'],
+        'title': json['title'],
+        'mode': json['mode'],
+        'data': jsonEncode(json),
+        'updated_at': json['updatedAt'] ?? DateTime.now().millisecondsSinceEpoch,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      await txn.delete('trash', where: 'id = ?', whereArgs: [json['id']]);
+    });
+  }
+
+  Future<void> upsertBoards(List<Map<String, dynamic>> entries) async {
+    await db.transaction((txn) async {
+      for (final json in entries) {
+        await txn.insert('boards', {
+          'id': json['id'],
+          'title': json['title'],
+          'mode': json['mode'],
+          'data': jsonEncode(json),
+          'updated_at': json['updatedAt'] ?? DateTime.now().millisecondsSinceEpoch,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    });
+  }
+
   Future<void> deleteBoard(String id) async {
     await db.delete('boards', where: 'id = ?', whereArgs: [id]);
   }

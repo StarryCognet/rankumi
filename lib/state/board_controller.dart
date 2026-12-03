@@ -19,6 +19,7 @@ class BoardController extends ChangeNotifier {
   final List<Board> _undoStack = [];
   final List<Board> _redoStack = [];
   Timer? _saveTimer;
+  Future<void> _saveQueue = Future<void>.value();
   bool _disposed = false;
   bool _dirty = false;
   int _saveRevision = 0;
@@ -59,62 +60,56 @@ class BoardController extends ChangeNotifier {
     if (save) _scheduleSave();
   }
 
-  void _scheduleSave() {
-    _saveTimer?.cancel();
+  /// 所有保存串行执行，并在排队时固定数据快照。
+  Future<bool> _writeBoard({bool notify = false}) {
     final revision = _saveRevision;
-    // 低端机把自动保存间隔拉长，减少 JSON 编码 + SQLite 写入的抖动。
-    final delay = app.performanceMode
-        ? const Duration(milliseconds: 1200)
-        : const Duration(milliseconds: 500);
-    _saveTimer = Timer(delay, () async {
-      if (_disposed) return;
+    final snapshot = board.copy();
+    final task = _saveQueue.then((_) async {
       try {
-        await app.saveBoard(board, notify: false);
-        if (_disposed) return;
-        if (revision == _saveRevision) {
+        await app.saveBoard(snapshot, notify: notify);
+        if (!_disposed && revision == _saveRevision) {
           _dirty = false;
           _saveStatus = BoardSaveStatus.saved;
           _lastSavedAt = DateTime.now();
           _saveError = null;
+          notifyListeners();
         }
+        return true;
       } catch (error) {
-        if (_disposed) return;
-        _saveStatus = BoardSaveStatus.failed;
-        _saveError = '$error';
+        if (!_disposed && revision == _saveRevision) {
+          _saveStatus = BoardSaveStatus.failed;
+          _saveError = '$error';
+          notifyListeners();
+        }
         debugPrint('保存榜单失败: $error');
+        return false;
       }
-      if (!_disposed) notifyListeners();
+    });
+    _saveQueue = task.then<void>((_) {});
+    return task;
+  }
+
+  void _scheduleSave() {
+    _saveTimer?.cancel();
+    final delay = app.performanceMode
+        ? const Duration(milliseconds: 1200)
+        : const Duration(milliseconds: 500);
+    _saveTimer = Timer(delay, () {
+      if (!_disposed) _writeBoard();
     });
   }
 
-  Future<void> flush() async {
+  /// 返回真正的保存结果；调用方可以在失败时阻止关闭或导出。
+  Future<bool> flush() async {
     _saveTimer?.cancel();
-    // 只是打开看一眼就返回：不要保存，否则会把 updatedAt 顶到最前面。
-    // 但自动保存已经落库、只是没通知首页，这里补一次列表刷新。
     if (!_dirty && _saveStatus != BoardSaveStatus.failed) {
+      await _saveQueue;
       app.notifyBoardListChanged();
-      return;
+      return true;
     }
-    final revision = _saveRevision;
     _saveStatus = BoardSaveStatus.saving;
     notifyListeners();
-    try {
-      await app.saveBoard(board);
-      if (_disposed) return;
-      if (revision == _saveRevision) {
-        _dirty = false;
-        _saveStatus = BoardSaveStatus.saved;
-        _lastSavedAt = DateTime.now();
-        _saveError = null;
-      }
-    } catch (error) {
-      if (_disposed) return;
-      _saveStatus = BoardSaveStatus.failed;
-      _saveError = '$error';
-      debugPrint('保存榜单失败: $error');
-    } finally {
-      if (!_disposed) notifyListeners();
-    }
+    return _writeBoard(notify: true);
   }
 
   void undo() {
@@ -179,6 +174,7 @@ class BoardController extends ChangeNotifier {
     if (toAdd.isEmpty) return 0;
     _pushUndo();
     board.items.addAll(toAdd);
+    _invalidateDuel();
     _changed();
     return toAdd.length;
   }
@@ -188,8 +184,7 @@ class BoardController extends ChangeNotifier {
     if (index < 0) return;
     _pushUndo();
     board.items.removeAt(index);
-    board.duel.pending.remove(key);
-    board.duel.sorted.remove(key);
+    _invalidateDuel();
     _changed();
   }
 
@@ -338,9 +333,11 @@ class BoardController extends ChangeNotifier {
   /// 批量移档：保持所选条目之间的相对顺序，统一追加到目标档位末尾。
   int moveItemsToTier(Iterable<String> keys, String? tierId) {
     final targets = <BoardItem>[];
-    for (final key in keys) {
-      final item = board.itemByKey(key);
-      if (item != null && item.tierId != tierId) targets.add(item);
+    final keySet = keys.toSet();
+    for (final item in board.items) {
+      if (keySet.contains(item.ref.key) && item.tierId != tierId) {
+        targets.add(item);
+      }
     }
     if (targets.isEmpty) return 0;
     _pushUndo();
@@ -367,13 +364,7 @@ class BoardController extends ChangeNotifier {
     if (targets.isEmpty) return 0;
     _pushUndo();
     board.items.removeWhere((item) => keySet.contains(item.ref.key));
-    board.duel.pending.removeWhere(keySet.contains);
-    board.duel.sorted.removeWhere(keySet.contains);
-    final current = board.duel.currentKey;
-    if (current != null && keySet.contains(current)) {
-      board.duel.currentKey = null;
-      _advanceDuel();
-    }
+    _invalidateDuel();
     _changed();
     return targets.length;
   }
@@ -436,10 +427,9 @@ class BoardController extends ChangeNotifier {
   }
 
   double? _scoreOf(BoardItem item) {
-    if (item.ref.bangumiScore != null) return item.ref.bangumiScore;
-    if (item.ref.bilibiliScore != null) return item.ref.bilibiliScore;
     if (item.effectiveRate > 0) return item.effectiveRate.toDouble();
-    return null;
+    if (item.ref.bangumiScore != null) return item.ref.bangumiScore;
+    return item.ref.bilibiliScore;
   }
 
   void _reorderByTiersAndScore() {
@@ -560,6 +550,13 @@ class BoardController extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------- 对决
+
+  // 作品集合改变后，旧比较区间和完成结果不再可信。
+  void _invalidateDuel() {
+    if (board.duel.active || board.duel.finished) {
+      board.duel = DuelState();
+    }
+  }
 
   void startDuel({bool shuffle = true}) {
     if (board.items.length < 2) return;

@@ -100,6 +100,8 @@ class BangumiAuth {
         '<body style="margin:0;font-family:system-ui;background:#111;'
         'color:#eee;display:flex;align-items:center;justify-content:center;'
         'height:100vh"><div style="text-align:center">'
+      );
+      request.response.write(
         valid
             ? '<h2>授权完成</h2><p>可以返回 Rankumi。</p></div>'
             : '<h2>授权失败</h2><p>请返回应用后重试。</p></div>',

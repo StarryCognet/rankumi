@@ -329,9 +329,7 @@ class AppState extends ChangeNotifier {
     final index = boards.indexWhere((board) => board.id == id);
     if (index >= 0) {
       final board = boards[index];
-      // 先写回收站，再删正式表：任一步失败都不会把谱直接弄丢。
-      await db.trashBoard(board.toJson());
-      await boardsRepo.delete(id);
+      await db.moveBoardToTrash(board.toJson());
       boards.removeAt(index);
       trashedBoards.insert(0, board);
     } else {
@@ -343,11 +341,12 @@ class AppState extends ChangeNotifier {
   Future<void> restoreBoard(String id) async {
     final index = trashedBoards.indexWhere((board) => board.id == id);
     if (index < 0) return;
-    final board = trashedBoards.removeAt(index);
-    await boardsRepo.save(board);
+    final board = trashedBoards[index];
+    await db.restoreBoardFromTrash(board.toJson());
+    trashedBoards.removeAt(index);
+    boards.removeWhere((value) => value.id == id);
     boards.insert(0, board);
     boards.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-    await db.removeTrashedBoard(id);
     notifyListeners();
   }
 
@@ -390,11 +389,40 @@ class AppState extends ChangeNotifier {
     if (decoded['format'] == 'rankumi-backup') {
       final list = decoded['boards'];
       if (list is! List) throw const FormatException('备份里没有 boards 列表');
-      var imported = 0;
-      for (final entry in list.whereType<Map<String, dynamic>>()) {
-        await addBoardFromJson(entry);
-        imported++;
+      final importedBoards = <Board>[];
+      final existingIds = {for (final board in boards) board.id};
+      for (final raw in list) {
+        if (raw is! Map<String, dynamic>) {
+          throw const FormatException('备份中存在无效榜单');
+        }
+        final parsed = Board.fromJson(raw);
+        final itemKeys = <String>{};
+        final tierIds = {for (final tier in parsed.tiers) tier.id};
+        if (tierIds.length != parsed.tiers.length) {
+          throw const FormatException('备份中存在重复档位 ID');
+        }
+        for (final item in parsed.items) {
+          if (!itemKeys.add(item.ref.key) ||
+              (item.tierId != null && !tierIds.contains(item.tierId)) ||
+              item.effectiveRate < 0 || item.effectiveRate > 10) {
+            throw const FormatException('备份中存在重复条目或非法评分/档位');
+          }
+        }
+        final board = existingIds.contains(parsed.id)
+            ? Board.fromJson({
+                ...raw,
+                'id': null,
+                'title': parsed.title.isEmpty ? '导入的谱' : '${parsed.title}（导入）',
+              })
+            : parsed;
+        existingIds.add(board.id);
+        importedBoards.add(board);
       }
+      await db.upsertBoards([for (final board in importedBoards) board.toJson()]);
+      boards.insertAll(0, importedBoards);
+      boards.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      notifyListeners();
+      final imported = importedBoards.length;
       final settingsMap = decoded['settings'];
       if (settingsMap is Map) {
         final mode = settingsMap['themeMode'];
