@@ -37,7 +37,12 @@ class BangumiAuth {
       _client = client ?? SystemProxy.createClient();
 
   final SecureStore _store;
-  final http.Client _client;
+  http.Client _client;
+
+  void refreshClient() {
+    _client.close();
+    _client = SystemProxy.createClient();
+  }
 
   String _randomState() {
     final random = Random.secure();

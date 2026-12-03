@@ -123,6 +123,7 @@ class AppState extends ChangeNotifier {
       bilibili.refreshClient();
       webSession.refreshClient();
       biliSession.refreshClient();
+      auth.refreshClient();
       resetRankumiCacheManager();
     }
     username = await settings.get(SettingsRepository.lastUsername);
@@ -213,7 +214,9 @@ class AppState extends ChangeNotifier {
 
   Future<void> completeBiliLogin() async {
     final ok = await biliSession.verify();
-    if (!ok) throw AuthException('B 站登录状态无效，请重新扫码。');
+    if (ok != true) throw AuthException(
+      ok == null ? '网络异常，请重新验证 B 站登录' : 'B 站登录状态无效，请重新扫码。',
+    );
     final uid = biliSession.uid;
     if (uid == null) throw AuthException('B 站没有返回 UID。');
     await secure.saveBiliSession(
@@ -550,7 +553,11 @@ class AppState extends ChangeNotifier {
           const Duration(seconds: 12),
         );
         await response.drain<void>();
-        return NetworkProbe(name, true, 'HTTP ${response.statusCode}');
+        return NetworkProbe(
+          name,
+          response.statusCode >= 200 && response.statusCode < 400,
+          'HTTP ${response.statusCode}',
+        );
       } catch (error) {
         return NetworkProbe(name, false, '$error');
       }
@@ -590,6 +597,17 @@ class AppState extends ChangeNotifier {
       password: password,
       captcha: captcha,
     );
+    if (bangumi.hasToken) {
+      // 网页 Cookie 与令牌若属于不同账号，禁止使用旧令牌写入新账号的收藏。
+      String? tokenUser;
+      try {
+        tokenUser = (await bangumi.getMe())?.username;
+      } catch (_) {}
+      if (tokenUser?.toLowerCase() != name.toLowerCase()) {
+        await secure.clearSession();
+        bangumi.setToken(null);
+      }
+    }
     await secure.saveWebSession(webSession.cookieSnapshot, name);
     await setUsername(name);
     await secure.saveUsername(name);
@@ -608,6 +626,11 @@ class AppState extends ChangeNotifier {
       final me = await bangumi.getMe();
       if (me == null || me.username.isEmpty) {
         throw AuthException('令牌无效：拿不到用户信息。');
+      }
+      if (webSession.isLoggedIn &&
+          webSession.username?.toLowerCase() != me.username.toLowerCase()) {
+        await secure.clearWebSession();
+        webSession.clear();
       }
       await secure.savePersonalToken(value);
       await setUsername(me.username);
@@ -639,6 +662,11 @@ class AppState extends ChangeNotifier {
     try {
       final me = await bangumi.getMe();
       if (me != null && me.username.isNotEmpty) {
+        if (webSession.isLoggedIn &&
+            webSession.username?.toLowerCase() != me.username.toLowerCase()) {
+          await secure.clearWebSession();
+          webSession.clear();
+        }
         await setUsername(me.username);
         await secure.saveUsername(me.username);
       }
@@ -664,6 +692,11 @@ class AppState extends ChangeNotifier {
     bangumi.setToken(bundle.accessToken);
     final me = await bangumi.getMe();
     if (me != null && me.username.isNotEmpty) {
+      if (webSession.isLoggedIn &&
+          webSession.username?.toLowerCase() != me.username.toLowerCase()) {
+        await secure.clearWebSession();
+        webSession.clear();
+      }
       await setUsername(me.username);
       await secure.saveUsername(me.username);
     }

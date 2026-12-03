@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../app_database.dart';
 import '../models/board.dart';
 
@@ -8,7 +10,15 @@ class BoardRepository {
 
   Future<List<Board>> loadAll() async {
     final raw = await _db.loadBoards();
-    return raw.map(Board.fromJson).toList();
+    final valid = <Board>[];
+    for (final entry in raw) {
+      try {
+        valid.add(Board.fromJson(entry));
+      } catch (error) {
+        stderr.writeln('跳过无法读取的榜单：$error');
+      }
+    }
+    return valid;
   }
 
   Future<void> save(Board board) async {

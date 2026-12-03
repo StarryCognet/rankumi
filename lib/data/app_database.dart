@@ -82,9 +82,15 @@ class AppDatabase {
 
   Future<List<Map<String, dynamic>>> loadBoards() async {
     final rows = await db.query('boards', orderBy: 'updated_at DESC');
-    return rows
-        .map((row) => jsonDecode(row['data'] as String) as Map<String, dynamic>)
-        .toList();
+    final valid = <Map<String, dynamic>>[];
+    for (final row in rows) {
+      try {
+        valid.add(jsonDecode(row['data'] as String) as Map<String, dynamic>);
+      } catch (error) {
+        stderr.writeln('榜单 JSON 损坏（${row['id']}）：$error');
+      }
+    }
+    return valid;
   }
 
   Future<Map<String, dynamic>?> loadBoard(String id) async {

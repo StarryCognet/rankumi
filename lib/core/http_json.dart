@@ -37,7 +37,7 @@ class JsonHttp {
     Uri uri, {
     Object? body,
     Map<String, String>? headers,
-    int retries = 1,
+    int retries = 0,
   }) {
     return _withRetry(
       () => _client
@@ -54,7 +54,7 @@ class JsonHttp {
   Future<dynamic> postForm(
     Uri uri,
     Map<String, String> fields, {
-    int retries = 1,
+    int retries = 0,
   }) {
     return _withRetry(
       () => _client
