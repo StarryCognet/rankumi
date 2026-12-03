@@ -118,6 +118,13 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
       _collectionError = null;
     });
     try {
+      if (app.webSession.isLoggedIn && app.webSession.username != null) {
+        final tokenAccount = await app.bangumi.getMe();
+        if (tokenAccount?.username.toLowerCase() !=
+            app.webSession.username!.toLowerCase()) {
+          throw AuthException('Bangumi 令牌账号与网页登录账号不同，请重新登录');
+        }
+      }
       await app.bangumi.updateMyCollection(
         widget.subjectId,
         type: type,

@@ -1342,39 +1342,13 @@ class _LibraryPageState extends State<LibraryPage> {
                 ],
               ),
               const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
+              Row(
                 children: [
-                  Chip(
-                    label: '类型：${_bangumiTypes[options.type] ?? options.type}',
-                    // 默认「动画」不算用户主动筛选，弱化显示减少噪声。
-                    selected: options.type != 2,
-                    onPressed: _openSearchOptions,
-                  ),
-                  Chip(
-                    label: '排序：${_bangumiSorts[options.sort] ?? options.sort}',
-                    selected: options.sort != 'match',
-                    onPressed: _openSearchOptions,
-                  ),
-                  Chip(
-                    label: yearLabel,
-                    selected:
-                        options.yearFrom != null || options.yearTo != null,
-                    onPressed: _openSearchOptions,
-                  ),
-                  Chip(
-                    label: options.minRating == null
-                        ? '评分'
-                        : '≥ ${options.minRating!.toStringAsFixed(1)} 分',
-                    selected: options.minRating != null,
-                    onPressed: _openSearchOptions,
-                  ),
                   TextButton(
                     onPressed: _openSearchOptions,
-                    child: const Text('更多筛选'),
+                    child: const Text('筛选'),
                   ),
+                  const Spacer(),
                   if (_searchItems.isNotEmpty)
                     TextButton(
                       onPressed: () => _selectAll(_searchItems),

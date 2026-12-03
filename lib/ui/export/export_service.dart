@@ -50,7 +50,13 @@ class ExportService {
       maxPageHeight: maxPageHeight,
     );
     if (plan.pages.isEmpty) return (null, 0);
-    final covers = await _loadCovers(board);
+    final covers = await _loadCovers(
+      board,
+      onlyKeys: {
+        for (final section in plan.pages.first.sections)
+          for (final card in section.cards) card.key,
+      },
+    );
     try {
       final image = await ExportRenderer.renderPage(
         board: board,
@@ -102,9 +108,13 @@ class ExportService {
     return pngs;
   }
 
-  static Future<Map<String, ui.Image>> _loadCovers(Board board) async {
+  static Future<Map<String, ui.Image>> _loadCovers(
+    Board board, {
+    Set<String>? onlyKeys,
+  }) async {
     final entries = <MapEntry<String, String>>[];
     for (final item in board.items) {
+      if (onlyKeys != null && !onlyKeys.contains(item.ref.key)) continue;
       final url = item.ref.coverUrl;
       if (url != null && url.isNotEmpty) {
         entries.add(MapEntry(item.ref.key, url));
@@ -184,7 +194,12 @@ class ExportService {
       final name = names?.length == pngs.length
           ? _baseName(names![i])
           : '$base-${i + 1}';
-      final path = p.join(directory, '$name.png');
+      var path = p.join(directory, '$name.png');
+      var suffix = 2;
+      while (await File(path).exists()) {
+        path = p.join(directory, '$name-$suffix.png');
+        suffix++;
+      }
       await File(path).writeAsBytes(pngs[i], flush: true);
     }
     return directory;
