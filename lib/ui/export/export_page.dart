@@ -141,11 +141,15 @@ class _ExportPageState extends State<ExportPage> {
     }
   }
 
-  Future<(List<Uint8List>, List<String>)> _renderSelection() async {
+  Future<(List<Uint8List>, List<String>, int)> _renderSelection() async {
     final pngs = <Uint8List>[];
     final names = <String>[];
+    var missingCovers = 0;
     for (final board in _boardsToExport()) {
-      final pages = await ExportService.renderPngs(board);
+      final pages = await ExportService.renderPngs(
+        board,
+        onMissingCovers: (count) => missingCovers += count,
+      );
       for (var i = 0; i < pages.length; i++) {
         pngs.add(pages[i]);
         names.add(
@@ -155,14 +159,14 @@ class _ExportPageState extends State<ExportPage> {
         );
       }
     }
-    return (pngs, names);
+    return (pngs, names, missingCovers);
   }
 
   Future<void> _savePng() async {
     if (_exporting) return;
     setState(() => _exporting = true);
     try {
-      final (pngs, names) = await _renderSelection();
+      final (pngs, names, missing) = await _renderSelection();
       final path = await ExportService.savePngs(
         pngs,
         widget.controller.board.title,
@@ -171,9 +175,9 @@ class _ExportPageState extends State<ExportPage> {
       if (!mounted) return;
       if (isDesktop) {
         if (path == null) return;
-        _flash('已保存到 $path');
+        _flash('已保存到 $path${missing > 0 ? '（$missing 张封面未加载）' : ''}');
       } else {
-        _flash('已保存 ${pngs.length} 张图片到相册');
+        _flash('已保存 ${pngs.length} 张图片到相册${missing > 0 ? '（$missing 张封面未加载）' : ''}');
       }
     } catch (error) {
       _flash(error is ExportException ? error.message : '导出失败：$error');
@@ -186,12 +190,13 @@ class _ExportPageState extends State<ExportPage> {
     if (_exporting) return;
     setState(() => _exporting = true);
     try {
-      final (pngs, names) = await _renderSelection();
+      final (pngs, names, missing) = await _renderSelection();
       await ExportService.sharePngs(
         pngs,
         widget.controller.board.title,
         names: names,
       );
+      if (missing > 0) _flash('$missing 张封面未加载');
     } catch (error) {
       _flash(error is ExportException ? error.message : '分享失败：$error');
     } finally {

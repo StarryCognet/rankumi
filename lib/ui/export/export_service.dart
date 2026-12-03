@@ -44,14 +44,16 @@ class ExportService {
 
   /// 仅生成第一页预览；页数仍由布局引擎计算。
   static Future<(Uint8List?, int)> renderPreview(Board board) async {
+    final preview = board.copy();
+    preview.style.width = preview.style.width.clamp(720, 1080);
     final plan = BoardLayoutEngine.build(
-      board,
-      board.style,
+      preview,
+      preview.style,
       maxPageHeight: maxPageHeight,
     );
     if (plan.pages.isEmpty) return (null, 0);
     final covers = await _loadCovers(
-      board,
+      preview,
       onlyKeys: {
         for (final section in plan.pages.first.sections)
           for (final card in section.cards) card.key,
@@ -59,7 +61,7 @@ class ExportService {
     );
     try {
       final image = await ExportRenderer.renderPage(
-        board: board,
+        board: preview,
         page: plan.pages.first,
         scale: plan.scale,
         covers: covers,
@@ -77,13 +79,22 @@ class ExportService {
     }
   }
 
-  static Future<List<Uint8List>> renderPngs(Board board) async {
+  static Future<List<Uint8List>> renderPngs(
+    Board board, {
+    void Function(int count)? onMissingCovers,
+  }) async {
     final plan = BoardLayoutEngine.build(
       board,
       board.style,
       maxPageHeight: maxPageHeight,
     );
     final covers = await _loadCovers(board);
+    if (onMissingCovers != null) {
+      final missing = board.items.where((item) =>
+        item.ref.coverUrl?.isNotEmpty == true &&
+        !covers.containsKey(item.ref.key)).length;
+      onMissingCovers(missing);
+    }
     final pngs = <Uint8List>[];
     try {
       for (final page in plan.pages) {

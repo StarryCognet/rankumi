@@ -11,9 +11,10 @@ import 'state/app_state.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await SystemProxy.initialize();
+  try {
+    await SystemProxy.initialize();
 
-  if (isDesktop) {
+    if (isDesktop) {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
     await windowManager.ensureInitialized();
@@ -32,7 +33,6 @@ Future<void> main() async {
     });
   }
 
-  try {
     final app = await AppState.bootstrap();
     runApp(ChangeNotifierProvider.value(value: app, child: const RankumiApp()));
   } catch (error, stack) {
