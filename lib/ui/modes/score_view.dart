@@ -129,7 +129,7 @@ class _ScoreViewState extends State<ScoreView> {
               ),
               if (limited)
                 Text(
-                  '大谱模式：每组先显示 $cap 部',
+                  '每组显示 $cap 部',
                   style: AppTextStyle.caption1
                       .of(context)
                       .copyWith(color: scheme.primary),

@@ -17,7 +17,7 @@ extension BoardModeInfo on BoardMode {
 
   String get description => switch (this) {
     BoardMode.tier => '把番拖进 S/A/B 档',
-    BoardMode.rank => '一条 1→N 的有序榜',
+    BoardMode.rank => '数字排名',
     BoardMode.score => '按你的 1–10 分分组',
     BoardMode.duel => '两两比较',
   };

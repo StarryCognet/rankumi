@@ -462,7 +462,7 @@ class _DuelFinished extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                '${items.length} 部全序已写回，用了 $comparisons 次比较。',
+                '已完成 ${items.length} 部作品的排名，共比较 $comparisons 次。',
                 textAlign: TextAlign.center,
                 style: AppTextStyle.footnote
                     .of(context)

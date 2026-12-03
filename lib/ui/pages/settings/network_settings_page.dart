@@ -206,7 +206,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'B 站通常可以直连；Bangumi 网页、API 和封面在图内网络下大多需要代理。'
+                    '如请求失败，可检查代理和网络设置。'
                     '如果登录或封面失败，先来这里测一下连接。',
                     style: AppTextStyle.footnote
                         .of(context)

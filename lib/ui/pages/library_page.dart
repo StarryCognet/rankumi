@@ -710,7 +710,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   Expanded(
                     child: SearchField(
                       controller: _collectionFilter,
-                      hintText: '在已加载的收藏里过滤标题',
+                      hintText: '搜索已加载的收藏',
                       onChanged: (_) => _filterDebounce.run(() {
                         if (mounted) setState(() {});
                       }),
@@ -839,7 +839,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   Expanded(
                     child: SearchField(
                       controller: _biliFilter,
-                      hintText: '在已加载的番剧里过滤标题',
+                      hintText: '搜索已加载的番剧',
                       onChanged: (_) => _filterDebounce.run(() {
                         if (mounted) setState(() {});
                       }),
@@ -1228,7 +1228,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   Expanded(
                     child: SearchField(
                       controller: _followFilter,
-                      hintText: '在已加载的追番里过滤标题',
+                      hintText: '搜索已加载的追番',
                       onChanged: (_) => _filterDebounce.run(() {
                         if (mounted) setState(() {});
                       }),
