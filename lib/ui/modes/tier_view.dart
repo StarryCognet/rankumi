@@ -557,7 +557,7 @@ class _TierRow extends StatelessWidget {
                                 behavior: HitTestBehavior.opaque,
                                 child: Center(
                                   child: Text(
-                                    '已收起 ${items.length} 部 · 点左侧展开',
+                                    '已收起 ${items.length} 部，点击展开',
                                     style: AppTextStyle.footnote.of(context)
                                         .copyWith(
                                           color: scheme.onSurfaceVariant,

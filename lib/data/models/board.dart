@@ -19,7 +19,7 @@ extension BoardModeInfo on BoardMode {
     BoardMode.tier => '把番拖进 S/A/B 档',
     BoardMode.rank => '一条 1→N 的有序榜',
     BoardMode.score => '按你的 1–10 分分组',
-    BoardMode.duel => '两两对比，排出全序',
+    BoardMode.duel => '两两比较',
   };
 }
 
@@ -380,7 +380,7 @@ class Board {
     }
     return Board(
       title: '我的第一张谱',
-      subtitle: '示例数据 · 可以直接改成你自己的',
+      subtitle: '示例榜单，可自行修改',
       mode: BoardMode.tier,
       tiers: [
         Tier(id: 'tier-s', name: 'S', colorValue: 0xFFFF6B6B),

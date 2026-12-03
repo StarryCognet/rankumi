@@ -1301,7 +1301,6 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Widget _searchTab() {
-    final scheme = context.colorScheme;
     return Column(
       children: [
         Padding(
@@ -1342,13 +1341,6 @@ class _LibraryPageState extends State<LibraryPage> {
                       child: const Text('全选结果'),
                     ),
                 ],
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '搜索 Bangumi 作品',
-                style: AppTextStyle.caption2
-                    .of(context)
-                    .copyWith(color: scheme.onSurfaceVariant),
               ),
             ],
           ),

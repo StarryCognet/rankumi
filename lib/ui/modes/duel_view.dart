@@ -101,15 +101,6 @@ class _DuelIdle extends StatelessWidget {
                     icon: const GlyphIcon(AppGlyphs.play, size: 18),
                     label: Text(enough ? '开始对决' : '至少需要 2 部'),
                   ),
-                  if (enough) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      '作品顺序将随机排列。',
-                      style: AppTextStyle.caption1
-                          .of(context)
-                          .copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                  ],
                 ],
               ),
             ),

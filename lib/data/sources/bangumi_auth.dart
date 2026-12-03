@@ -101,7 +101,7 @@ class BangumiAuth {
       request.response.headers.contentType = ContentType.html;
       request.response.write(
         '<!doctype html><meta charset="utf-8">'
-        '<title>Rankumi · 番谱</title>'
+        '<title>Rankumi 番谱</title>'
         '<body style="margin:0;font-family:system-ui;background:#111;'
         'color:#eee;display:flex;align-items:center;justify-content:center;'
         'height:100vh"><div style="text-align:center">'

@@ -130,13 +130,6 @@ class AboutPage extends StatelessWidget {
                           emphasized: true,
                         ),
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        kSlogan,
-                        style: AppTextStyle.footnote
-                            .of(context)
-                            .copyWith(color: scheme.onSurfaceVariant),
-                      ),
                       const SizedBox(height: 8),
                       Text(
                         '版本 ${app.appVersion}',
@@ -222,23 +215,14 @@ class AboutPage extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
               child: Text(
-                '谱、评分、短评和设置都保存在本机 SQLite。登录只保存 cookie 或令牌，'
-                '不保存密码；备份文件不含登录信息。删除谱会先进回收站，可恢复。',
+                '榜单、评分和设置保存在本机，手动备份不包含登录凭据。'
+                '修改 Bangumi 收藏会向 Bangumi 提交数据，删除的榜单可在回收站恢复。',
                 style: AppTextStyle.footnote
                     .of(context)
                     .copyWith(color: scheme.onSurfaceVariant, height: 1.55),
               ),
             ),
           ],
-        ),
-        const SizedBox(height: 24),
-        Center(
-          child: Text(
-            kSlogan,
-            style: AppTextStyle.caption1
-                .of(context)
-                .copyWith(color: scheme.onSurfaceVariant),
-          ),
         ),
         const SizedBox(height: 8),
       ],
