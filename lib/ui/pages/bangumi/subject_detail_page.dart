@@ -91,8 +91,9 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
   Future<BangumiMyCollection?> _loadMyCollection(AppState app) async {
     try {
       return await app.bangumi.getMyCollection(widget.subjectId);
-    } catch (_) {
-      // 令牌失效或接口异常不影响详情主体。
+    } catch (error) {
+      // 附属资料失败不阻塞详情，但绝不把读取失败当作未收藏。
+      _collectionError = '读取收藏失败：$error';
       return null;
     }
   }
@@ -103,6 +104,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
     required int rate,
   }) async {
     if (_updatingCollection) return;
+    if (_collectionError != null) return;
     setState(() {
       _updatingCollection = true;
       _collectionError = null;
@@ -112,8 +114,6 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
         widget.subjectId,
         type: type,
         rate: rate,
-        epStatus: _myCollection?.epStatus ?? 0,
-        comment: _myCollection?.comment ?? '',
       );
       final fresh = await app.bangumi.getMyCollection(widget.subjectId);
       if (!mounted) return;

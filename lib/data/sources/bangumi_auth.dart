@@ -91,6 +91,8 @@ class BangumiAuth {
       }
       final code = request.uri.queryParameters['code'];
       final returnedState = request.uri.queryParameters['state'];
+      final valid = code != null && code.isNotEmpty && returnedState == state;
+      request.response.statusCode = valid ? HttpStatus.ok : HttpStatus.badRequest;
       request.response.headers.contentType = ContentType.html;
       request.response.write(
         '<!doctype html><meta charset="utf-8">'
@@ -98,14 +100,15 @@ class BangumiAuth {
         '<body style="margin:0;font-family:system-ui;background:#111;'
         'color:#eee;display:flex;align-items:center;justify-content:center;'
         'height:100vh"><div style="text-align:center">'
-        '<h2 style="margin:0 0 8px">授权完成</h2>'
-        '<p style="color:#aaa">可以回到 Rankumi 继续了。</p></div>',
+        valid
+            ? '<h2>授权完成</h2><p>可以返回 Rankumi。</p></div>'
+            : '<h2>授权失败</h2><p>请返回应用后重试。</p></div>',
       );
       await request.response.close();
       if (completer.isCompleted) return;
       if (code == null || code.isEmpty) {
         completer.completeError(AuthException('授权被取消，或没有拿到 code'));
-      } else if (returnedState != null && returnedState != state) {
+      } else if (returnedState != state) {
         completer.completeError(AuthException('state 校验失败，请重试'));
       } else {
         completer.complete(code);

@@ -42,7 +42,7 @@ class RankView extends StatelessWidget {
         ),
       ),
       itemCount: items.length,
-      onReorderItem: controller.reorderRank,
+      onReorderItem: controller.reorderRankItem,
       proxyDecorator: (child, index, animation) => child,
       itemBuilder: (context, index) {
         final item = items[index];

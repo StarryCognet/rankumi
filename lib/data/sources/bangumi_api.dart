@@ -489,8 +489,6 @@ class BangumiApi {
     int subjectId, {
     required int type,
     required int rate,
-    int epStatus = 0,
-    String comment = '',
   }) async {
     if (!hasToken) {
       throw AuthException(
@@ -500,15 +498,7 @@ class BangumiApi {
     await _http.postJson(
       Uri.parse('$kBangumiApiBase/v0/users/-/collections/$subjectId'),
       headers: _authHeaders,
-      body: {
-        'type': type,
-        'rate': rate,
-        'ep_status': epStatus,
-        'vol_status': 0,
-        'comment': comment,
-        'private': false,
-        'tags': const <String>[],
-      },
+      body: {'type': type, 'rate': rate},
     );
   }
 
