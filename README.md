@@ -48,11 +48,12 @@ Windows + Android，同一套 Flutter 代码。
 - **大谱分组上限**：150/300 部以上时每组先显示 48/24（评分 32/20）张，点「显示全部」再展开；首页谱列表先显示 12 张。
 - 搜索框 200–240ms 去抖；首页谱卡封面只在滚进视口后加载。
 - 布局：设置页限宽 760 居中，首页/发现限宽 1080；首页/发现宽屏多列，窄屏自动切底部 Dock。
-- 应用内更新：设置里检查更新，启动时 24h 内自动检查一次；Android 下载校验后直接安装，Windows 下载 zip 并定位。
+- 应用内更新：设置里检查更新，启动时 24h 内自动检查一次；Android 下载校验后直接安装，Windows 下载 zip 并定位。GitHub 403/限流时会给出友好提示和「打开 Release 页面」入口。
+- 已合入上游 PR #1 的稳定性修复：损坏数据隔离、保存串行化、代理保存前校验、导出预览限量、下载校验、搜索/选择一致性等。
 - 首页未登录也能用；登录只用于更方便地导入自己的（含私密）Bangumi 收藏。
 - 数据层、SQLite、撤销重做、PNG/JSON 导出保持原样；SQLite 已升到 v2（新增回收站表）。
 - `flutter analyze`：无 error/warning（仅 window_manager legacy 与少量 lint info）。
-- `flutter test`：63/63 通过。
+- `flutter test`：66/66 通过。
 - Windows / Android debug 构建见下方命令。
 
 > **许可证提醒**：`prism_ui` 是 **GPL-3.0**。代码已 vendor 到 `third_party/prism_ui`（仅补了一个 Flutter 3.47 的 import）。

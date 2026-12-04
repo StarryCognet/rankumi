@@ -68,7 +68,7 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
     final email = _email.text.trim();
     final password = _password.text;
     if (email.isEmpty || password.isEmpty) {
-      setState(() => _error = '先填 Bangumi 邮箱和密码。');
+      setState(() => _error = '请输入 Bangumi 邮箱和密码');
       return;
     }
     final app = context.read<AppState>();

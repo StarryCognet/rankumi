@@ -249,8 +249,11 @@ class UpdateService {
     void Function(int received, int total)? onProgress,
     Directory? directory,
   }) async {
+    if (checksumsUrl == null || checksumsUrl.isEmpty) {
+      throw Exception('发布资产缺少 SHA-256 校验文件，已阻止下载');
+    }
     String? expectedHash;
-    if (checksumsUrl != null && checksumsUrl.isNotEmpty) {
+    if (checksumsUrl.isNotEmpty) {
       final checksums = await _fetchText(checksumsUrl);
       expectedHash = _expectedHash(checksums, checksumName);
       if (expectedHash == null) {

@@ -7,7 +7,7 @@ import '../../data/models/board.dart';
 import '../../state/app_state.dart';
 import '../modes/score_view.dart';
 
-/// 数据洞察：评分分布、和大众口味的分歧、最高分与来源构成。
+/// 统计：评分分布、与 Bangumi 评分的差异、最高分与来源构成。
 class StatsPage extends StatelessWidget {
   const StatsPage({super.key});
 
@@ -24,7 +24,7 @@ class StatsPage extends StatelessWidget {
             icon: const GlyphIcon(Glyphs.chevronBack),
             onPressed: () => Navigator.of(context).pop(),
           ),
-          title: const Text('数据洞察'),
+          title: const Text('统计'),
         ),
       ),
       body: stats.total == 0
@@ -100,7 +100,7 @@ class StatsPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 14),
                         _Section(
-                          title: '和大众口味的分歧',
+                          title: '与 Bangumi 评分的差异',
                           child: stats.disagreements.isEmpty
                               ? _Hint('导入带 Bangumi 评分的条目，并给自己打个分，就能看到差异。')
                               : Column(
@@ -197,10 +197,10 @@ class _Stats {
     final sources = <String, int>{};
     for (final board in app.boards) {
       for (final item in board.items) {
-        final key = item.ref.displayTitle.trim().toLowerCase();
+        final key = item.ref.dedupeKeys.first;
         final existing = byTitle[key];
         if (existing == null ||
-            (existing.effectiveRate == 0 && item.effectiveRate > 0)) {
+            item.effectiveRate > existing.effectiveRate) {
           byTitle[key] = item;
         }
       }
@@ -402,7 +402,7 @@ class _DiffRow extends StatelessWidget {
                   style: AppTextStyle.subheadline.of(context),
                 ),
                 Text(
-                  '我 ${item.effectiveRate} · Bangumi '
+                  '我 ${item.effectiveRate} Bangumi '
                   '${item.ref.bangumiScore!.toStringAsFixed(1)}',
                   style: AppTextStyle.caption1
                       .of(context)

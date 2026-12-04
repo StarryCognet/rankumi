@@ -50,7 +50,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
         title: '代理已应用',
         message: _proxy.text.trim().isEmpty
             ? '已恢复跟随系统代理。'
-            : '后续请求会走 ${_proxy.text.trim()}，不用重启 App。',
+            : '后续请求会走 ${_proxy.text.trim()}。',
       );
     } catch (error) {
       if (mounted) setState(() => _error = '保存代理失败：$error');
@@ -206,7 +206,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'B 站通常可以直连；Bangumi 网页、API 和封面在图内网络下大多需要代理。'
+                    '如请求失败，可检查代理和网络设置。'
                     '如果登录或封面失败，先来这里测一下连接。',
                     style: AppTextStyle.footnote
                         .of(context)

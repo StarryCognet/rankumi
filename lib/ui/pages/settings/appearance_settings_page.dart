@@ -81,7 +81,7 @@ class AppearanceSettingsPage extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    '主题会跟着账号一起备份，换设备恢复后不用重新挑。',
+                    '主题设置包含在手动导出的备份文件中。',
                     style: AppTextStyle.footnote
                         .of(context)
                         .copyWith(color: scheme.onSurfaceVariant, height: 1.4),

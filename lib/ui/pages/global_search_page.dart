@@ -225,7 +225,7 @@ class _BoardHitRow extends StatelessWidget {
                 ),
               ),
               Text(
-                '${board.mode.label} · ${board.items.length} 部',
+                '${board.mode.label} ${board.items.length} 部',
                 style: AppTextStyle.caption1.of(context).copyWith(
                   color: scheme.onSurfaceVariant,
                 ),

@@ -21,7 +21,7 @@ class AnimeRef {
     this.source = 'manual',
     List<String>? aliases,
   }) : key = key ?? _uuid.v4(),
-       aliases = aliases ?? const [];
+       aliases = List.unmodifiable(aliases ?? const <String>[]);
 
   final String key;
   final int? bangumiId;
@@ -48,11 +48,12 @@ class AnimeRef {
     return title;
   }
 
-  /// 跨源去重键：Bangumi id、B 站 season id、显示标题，任一命中即视为同一部。
+  /// 优先使用来源的唯一 ID；无 ID 的手动条目才使用标题去重。
   List<String> get dedupeKeys => [
     if (bangumiId != null) 'bgm:$bangumiId',
     if (bilibiliSeasonId != null) 'bili:$bilibiliSeasonId',
-    'title:$displayTitle',
+    if (bangumiId == null && bilibiliSeasonId == null)
+      'manual:${displayTitle.trim().toLowerCase()}',
   ];
 
   String get subtitle {

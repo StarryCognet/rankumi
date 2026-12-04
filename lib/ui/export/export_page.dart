@@ -33,6 +33,8 @@ class _ExportPageState extends State<ExportPage> {
   int _pageCount = 0;
   int _generation = 0;
   bool _previewLoading = false;
+  bool _previewInFlight = false;
+  bool _previewPending = false;
   bool _exporting = false;
   String? _previewError;
   String? _notice;
@@ -56,6 +58,18 @@ class _ExportPageState extends State<ExportPage> {
     final board = source.copy();
     board.mode = mode;
     if (_topN > 0 && board.items.length > _topN) {
+      if (mode == BoardMode.score) {
+        board.items.sort(
+          (a, b) => b.effectiveRate.compareTo(a.effectiveRate),
+        );
+      } else if (mode == BoardMode.tier) {
+        final order = {
+          for (var i = 0; i < board.tiers.length; i++) board.tiers[i].id: i,
+        };
+        board.items.sort((a, b) =>
+          (order[a.tierId] ?? board.tiers.length)
+            .compareTo(order[b.tierId] ?? board.tiers.length));
+      }
       board.items.removeRange(_topN, board.items.length);
     }
     return board;
@@ -103,17 +117,22 @@ class _ExportPageState extends State<ExportPage> {
 
   Future<void> _generatePreview() async {
     final generation = ++_generation;
+    if (_previewInFlight) {
+      _previewPending = true;
+      return;
+    }
+    _previewInFlight = true;
     setState(() {
       _previewLoading = true;
       _previewError = null;
     });
     try {
       final boards = _boardsToExport();
-      final pngs = await ExportService.renderPngs(boards.first);
+      final result = await ExportService.renderPreview(boards.first);
       if (!mounted || generation != _generation) return;
       setState(() {
-        _preview = pngs.isEmpty ? null : pngs.first;
-        _pageCount = pngs.length;
+        _preview = result.$1;
+        _pageCount = result.$2;
       });
     } catch (error) {
       if (!mounted || generation != _generation) return;
@@ -123,17 +142,25 @@ class _ExportPageState extends State<ExportPage> {
             : '预览生成失败：$error';
       });
     } finally {
-      if (mounted && generation == _generation) {
+      _previewInFlight = false;
+      if (mounted && _previewPending) {
+        _previewPending = false;
+        _schedulePreview(immediate: true);
+      } else if (mounted && generation == _generation) {
         setState(() => _previewLoading = false);
       }
     }
   }
 
-  Future<(List<Uint8List>, List<String>)> _renderSelection() async {
+  Future<(List<Uint8List>, List<String>, int)> _renderSelection() async {
     final pngs = <Uint8List>[];
     final names = <String>[];
+    var missingCovers = 0;
     for (final board in _boardsToExport()) {
-      final pages = await ExportService.renderPngs(board);
+      final pages = await ExportService.renderPngs(
+        board,
+        onMissingCovers: (count) => missingCovers += count,
+      );
       for (var i = 0; i < pages.length; i++) {
         pngs.add(pages[i]);
         names.add(
@@ -143,14 +170,14 @@ class _ExportPageState extends State<ExportPage> {
         );
       }
     }
-    return (pngs, names);
+    return (pngs, names, missingCovers);
   }
 
   Future<void> _savePng() async {
     if (_exporting) return;
     setState(() => _exporting = true);
     try {
-      final (pngs, names) = await _renderSelection();
+      final (pngs, names, missing) = await _renderSelection();
       final path = await ExportService.savePngs(
         pngs,
         widget.controller.board.title,
@@ -159,9 +186,9 @@ class _ExportPageState extends State<ExportPage> {
       if (!mounted) return;
       if (isDesktop) {
         if (path == null) return;
-        _flash('已保存到 $path');
+        _flash('已保存到 $path${missing > 0 ? '（$missing 张封面未加载）' : ''}');
       } else {
-        _flash('已保存 ${pngs.length} 张图片到相册');
+        _flash('已保存 ${pngs.length} 张图片到相册${missing > 0 ? '（$missing 张封面未加载）' : ''}');
       }
     } catch (error) {
       _flash(error is ExportException ? error.message : '导出失败：$error');
@@ -174,12 +201,13 @@ class _ExportPageState extends State<ExportPage> {
     if (_exporting) return;
     setState(() => _exporting = true);
     try {
-      final (pngs, names) = await _renderSelection();
+      final (pngs, names, missing) = await _renderSelection();
       await ExportService.sharePngs(
         pngs,
         widget.controller.board.title,
         names: names,
       );
+      if (missing > 0) _flash('$missing 张封面未加载');
     } catch (error) {
       _flash(error is ExportException ? error.message : '分享失败：$error');
     } finally {
@@ -200,7 +228,7 @@ class _ExportPageState extends State<ExportPage> {
         if (path == null) return;
         _flash('已导出 JSON：$path');
       } else {
-        _flash('已打开分享面板');
+        _flash('已打开分享菜单');
       }
     } catch (error) {
       _flash(error is ExportException ? error.message : '导出 JSON 失败：$error');
@@ -248,7 +276,7 @@ class _ExportPageState extends State<ExportPage> {
               padding: const EdgeInsets.only(right: 16),
               child: Center(
                 child: Text(
-                  '${board.mode.label} · ${board.items.length} 部',
+                  '${board.mode.label} ${board.items.length} 部',
                   style: AppTextStyle.caption1
                       .of(context)
                       .copyWith(color: scheme.onSurfaceVariant),
@@ -273,7 +301,7 @@ class _ExportPageState extends State<ExportPage> {
               ),
               children: [
                 SizedBox(
-                  height: constraints.maxHeight < 700 ? 340 : 400,
+                  height: constraints.maxHeight < 700 ? 260 : 360,
                   child: preview,
                 ),
                 const SizedBox(height: 14),
@@ -516,11 +544,11 @@ class _ExportPageState extends State<ExportPage> {
               TextButton.icon(
                 onPressed: _exporting ? null : _importJson,
                 icon: const GlyphIcon(AppGlyphs.importArrow, size: 17),
-                label: const Text('导入 JSON 到首页'),
+                label: const Text('导入榜单'),
               ),
               const SizedBox(height: 6),
               Text(
-                'PNG 超过约 12000px 会自动切成多页；JSON 包含四种模式的全部数据。',
+                '较长的图片会自动分页；JSON 保存榜单数据。',
                 style: AppTextStyle.caption2
                     .of(context)
                     .copyWith(color: context.colorScheme.onSurfaceVariant),

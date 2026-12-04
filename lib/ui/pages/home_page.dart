@@ -59,7 +59,7 @@ class _HomeTabState extends State<HomeTab> {
       for (final item in board.items) {
         if (item.effectiveRate <= 0) continue;
         ratedByKey.putIfAbsent(
-          item.ref.displayTitle.trim().toLowerCase(),
+          item.ref.dedupeKeys.first,
           () => item.effectiveRate,
         );
       }
@@ -75,8 +75,6 @@ class _HomeTabState extends State<HomeTab> {
               .where((board) => board.title.toLowerCase().contains(query))
               .toList();
     final latest = app.boards.isEmpty ? null : app.boards.first;
-    final showGuide =
-        !app.homeGuideDismissed && app.boards.length <= 1;
     final displayedBoards =
         query.isEmpty && !_showAllBoards && visibleBoards.length > 12
         ? visibleBoards.take(12).toList()
@@ -132,7 +130,7 @@ class _HomeTabState extends State<HomeTab> {
                     if (app.boards.isEmpty)
                       NullStatus(
                         label: '还没有谱',
-                        description: '新建一张，把看过的番拖进去。',
+                        description: '点击新建榜单开始添加番剧。',
                         illustration: Illustration.search,
                         action: FilledButton(
                           onPressed: () => HomeActions.create(context),
@@ -186,24 +184,16 @@ class _HomeTabState extends State<HomeTab> {
                             ),
                         ],
                       ),
-                    if (showGuide) ...[
-                      const SizedBox(height: 16),
-                      _OnboardingCard(
-                        app: app,
-                        onOpenSettings: widget.onOpenSettings,
-                        onDismiss: app.dismissHomeGuide,
-                      ),
-                    ],
                     const SizedBox(height: 26),
                     _SeasonStrip(
                       title: '今日新番',
-                      subtitle: 'Bangumi · 按评分',
+                      subtitle: 'Bangumi 评分排序',
                       load: (app) => app.bangumi.getCalendar(),
                     ),
                     const SizedBox(height: 22),
                     _SeasonStrip(
                       title: 'Bangumi 高分',
-                      subtitle: '本周新番 · 按评分',
+                      subtitle: '本周新番评分',
                       load: (app) => app.bangumi.getCalendarTopRated(),
                     ),
                     const SizedBox(height: 28),
@@ -292,7 +282,7 @@ class _HomeTabState extends State<HomeTab> {
                           onPressed: widget.onOpenSettings,
                           icon: const GlyphIcon(AppGlyphs.person, size: 16),
                           label: Text(
-                            '未登录也能用 · 登录只为导入私密收藏',
+                            '未登录 Bangumi',
                             style: AppTextStyle.caption1.of(context).copyWith(
                               color: scheme.onSurfaceVariant,
                             ),
@@ -474,179 +464,11 @@ class _BoardHeader extends StatelessWidget {
                 ),
               ),
               PopupMenuItem(
-                label: '数据洞察',
+                label: '统计',
                 glyph: AppGlyphs.compare,
                 onPressed: () => BaseNavigator.push<void>(
                   context,
                   const StatsPage(),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _OnboardingCard extends StatelessWidget {
-  const _OnboardingCard({
-    required this.app,
-    required this.onOpenSettings,
-    required this.onDismiss,
-  });
-
-  final AppState app;
-  final VoidCallback onOpenSettings;
-  final Future<void> Function() onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = context.colorScheme;
-    return Surface(
-      color: SurfaceLevel.card.colorOf(scheme),
-      shape: AppShape.xl,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '三步做出一张谱',
-                    style: AppTextStyle.title2.of(
-                      context,
-                      emphasized: true,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => onDismiss(),
-                  child: const Text('知道了'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '导入收藏 → 选一种排法 → 导出分享。未登录也能用。',
-              style: AppTextStyle.callout.of(context).copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 14),
-            const _StepRow(
-              index: '1',
-              title: '导入或添加番剧',
-              subtitle: '从 Bangumi 收藏、B 站追番，或直接搜索。',
-            ),
-            const SizedBox(height: 8),
-            const _StepRow(
-              index: '2',
-              title: '选一种排法',
-              subtitle: '分级、数字、评分、两两对决，随时切换。',
-            ),
-            const SizedBox(height: 8),
-            const _StepRow(
-              index: '3',
-              title: '导出分享',
-              subtitle: 'PNG 长图、JSON 备份，多模式一次导出。',
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton.icon(
-                  onPressed: () async {
-                    await onDismiss();
-                    if (context.mounted) await HomeActions.import(context);
-                  },
-                  icon: const GlyphIcon(AppGlyphs.importArrow, size: 17),
-                  label: const Text('从 Bangumi 导入'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    await onDismiss();
-                    if (context.mounted) await HomeActions.create(context);
-                  },
-                  icon: const GlyphIcon(AppGlyphs.add, size: 17),
-                  label: const Text('新建谱'),
-                ),
-                TextButton(
-                  onPressed: () async {
-                    await onDismiss();
-                    if (context.mounted) await HomeActions.importJson(context);
-                  },
-                  child: const Text('导入 JSON'),
-                ),
-              ],
-            ),
-            if (!app.isLoggedIn) ...[
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: onOpenSettings,
-                child: Text(
-                  '登录 Bangumi（只为导入私密收藏）',
-                  style: AppTextStyle.caption1.of(context).copyWith(
-                    color: scheme.primary,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _StepRow extends StatelessWidget {
-  const _StepRow({
-    required this.index,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final String index;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = context.colorScheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 24,
-          height: 24,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: scheme.primary.withValues(alpha: 0.14),
-            shape: BoxShape.circle,
-          ),
-          child: Text(
-            index,
-            style: AppTextStyle.caption1.of(context, emphasized: true).copyWith(
-              color: scheme.primary,
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: AppTextStyle.subheadline.of(context, emphasized: true),
-              ),
-              Text(
-                subtitle,
-                style: AppTextStyle.caption1.of(context).copyWith(
-                  color: scheme.onSurfaceVariant,
                 ),
               ),
             ],
@@ -712,8 +534,8 @@ class _ContinueCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '${board.mode.label} · ${board.items.length} 部'
-                      '${avg == null ? '' : ' · ${avg.toStringAsFixed(1)} 分'}',
+                      '${board.mode.label} ${board.items.length} 部'
+                      '${avg == null ? '' : ' ${avg.toStringAsFixed(1)} 分'}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.caption1.of(context).copyWith(
@@ -757,8 +579,8 @@ class _BoardCard extends StatelessWidget {
     final avg = board.averageRate;
     final updated = DateFormat('MM-dd HH:mm')
         .format(DateTime.fromMillisecondsSinceEpoch(board.updatedAt));
-    final meta = '${board.mode.label} · ${board.items.length} 部'
-        '${avg == null ? '' : ' · ${avg.toStringAsFixed(1)} 分'} · $updated';
+    final meta = '${board.mode.label} ${board.items.length} 部'
+        '${avg == null ? '' : ' ${avg.toStringAsFixed(1)} 分'} $updated';
     return PressRegion(
       onTap: onOpen,
       shape: AppShape.lg,
@@ -862,7 +684,7 @@ class _BoardCard extends StatelessWidget {
                   Text(
                     board.subtitle.isEmpty
                         ? meta
-                        : '${board.subtitle} · $meta',
+                        : '${board.subtitle} $meta',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.caption1.of(context).copyWith(
@@ -1170,7 +992,7 @@ class _InsightCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '数据洞察',
+                      '统计',
                       style: AppTextStyle.headline.of(
                         context,
                         emphasized: true,
@@ -1178,7 +1000,7 @@ class _InsightCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '评分分布、和大众口味的分歧、最高分与来源构成。',
+                      '查看评分分布与统计',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.caption1
@@ -1262,7 +1084,7 @@ class _BangumiModuleCard extends StatelessWidget {
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
-                              loggedIn ? '已登录 · $userName' : '账户客户端',
+                              loggedIn ? '已登录 $userName' : 'Bangumi',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyle.caption2
@@ -1278,7 +1100,7 @@ class _BangumiModuleCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '收藏、时间线、条目详情、章节与制作人员，都在应用内查看。',
+                      '查看 Bangumi 收藏和条目资料',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.caption1

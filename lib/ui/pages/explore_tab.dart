@@ -116,7 +116,7 @@ class _ExploreTabState extends State<ExploreTab> {
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          app.isLoggedIn ? '账号已连接' : '还没有登录 Bangumi',
+                          app.isLoggedIn ? '已登录' : '未登录 Bangumi',
                           style: AppTextStyle.footnote
                               .of(context)
                               .copyWith(color: scheme.onSurfaceVariant),
@@ -141,7 +141,7 @@ class _ExploreTabState extends State<ExploreTab> {
                 );
                 final search = _SectionCard(
                   title: '搜索添加',
-                  subtitle: '直接搜 Bangumi 条目，不需要先加载整个收藏',
+                  subtitle: '搜索 Bangumi 作品',
                   action: TonalButton(
                     glyph: Glyphs.search,
                     label: '搜索',
@@ -154,7 +154,7 @@ class _ExploreTabState extends State<ExploreTab> {
                     Row(
                       children: [
                         Text(
-                          '发现下一部',
+                          '发现',
                           style: AppTextStyle.title2.of(
                             context,
                             emphasized: true,
@@ -170,7 +170,7 @@ class _ExploreTabState extends State<ExploreTab> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '从 Bangumi 和 B 站挑番，选中后直接生成一张新的谱。',
+                      '从 Bangumi 或 B站选择作品添加到榜单',
                       style: AppTextStyle.caption1
                           .of(context)
                           .copyWith(color: scheme.onSurfaceVariant),

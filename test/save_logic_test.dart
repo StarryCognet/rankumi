@@ -38,6 +38,8 @@ void main() {
     expect(controller.hasUnsavedChanges, isFalse);
     expect(controller.saveStatus, BoardSaveStatus.saved);
     expect(env.app.boards.single.title, '新标题');
+    final stored = await env.app.boardsRepo.load(board.id);
+    expect(stored?.title, '新标题');
 
     controller.dispose();
     await env.close();

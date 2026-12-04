@@ -123,6 +123,7 @@ class AppState extends ChangeNotifier {
       bilibili.refreshClient();
       webSession.refreshClient();
       biliSession.refreshClient();
+      auth.refreshClient();
       resetRankumiCacheManager();
     }
     username = await settings.get(SettingsRepository.lastUsername);
@@ -167,9 +168,14 @@ class AppState extends ChangeNotifier {
     }
 
     boards = await boardsRepo.loadAll();
-    trashedBoards = (await db.loadTrashedBoards())
-        .map(Board.fromJson)
-        .toList();
+    trashedBoards = [];
+    for (final entry in await db.loadTrashedBoards()) {
+      try {
+        trashedBoards.add(Board.fromJson(entry));
+      } catch (error) {
+        debugPrint('跳过无法读取的回收站记录：$error');
+      }
+    }
     final demoSeeded =
         await settings.get(SettingsRepository.demoSeeded) == 'true';
     if (!demoSeeded) {
@@ -199,7 +205,7 @@ class AppState extends ChangeNotifier {
   Future<void> _verifyBiliSession() async {
     if (!biliSession.isLoggedIn) return;
     final ok = await biliSession.verify();
-    if (!ok) return;
+    if (ok != true) return;
     final uid = biliSession.uid;
     if (uid != null) {
       await secure.saveBiliSession(
@@ -213,7 +219,11 @@ class AppState extends ChangeNotifier {
 
   Future<void> completeBiliLogin() async {
     final ok = await biliSession.verify();
-    if (!ok) throw AuthException('B 站登录状态无效，请重新扫码。');
+    if (ok != true) {
+      throw AuthException(
+        ok == null ? '网络异常，请重新验证 B 站登录' : 'B 站登录状态无效，请重新扫码。',
+      );
+    }
     final uid = biliSession.uid;
     if (uid == null) throw AuthException('B 站没有返回 UID。');
     await secure.saveBiliSession(
@@ -329,9 +339,7 @@ class AppState extends ChangeNotifier {
     final index = boards.indexWhere((board) => board.id == id);
     if (index >= 0) {
       final board = boards[index];
-      // 先写回收站，再删正式表：任一步失败都不会把谱直接弄丢。
-      await db.trashBoard(board.toJson());
-      await boardsRepo.delete(id);
+      await db.moveBoardToTrash(board.toJson());
       boards.removeAt(index);
       trashedBoards.insert(0, board);
     } else {
@@ -343,11 +351,12 @@ class AppState extends ChangeNotifier {
   Future<void> restoreBoard(String id) async {
     final index = trashedBoards.indexWhere((board) => board.id == id);
     if (index < 0) return;
-    final board = trashedBoards.removeAt(index);
-    await boardsRepo.save(board);
+    final board = trashedBoards[index];
+    await db.restoreBoardFromTrash(board.toJson());
+    trashedBoards.removeAt(index);
+    boards.removeWhere((value) => value.id == id);
     boards.insert(0, board);
     boards.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-    await db.removeTrashedBoard(id);
     notifyListeners();
   }
 
@@ -390,11 +399,40 @@ class AppState extends ChangeNotifier {
     if (decoded['format'] == 'rankumi-backup') {
       final list = decoded['boards'];
       if (list is! List) throw const FormatException('备份里没有 boards 列表');
-      var imported = 0;
-      for (final entry in list.whereType<Map<String, dynamic>>()) {
-        await addBoardFromJson(entry);
-        imported++;
+      final importedBoards = <Board>[];
+      final existingIds = {for (final board in boards) board.id};
+      for (final raw in list) {
+        if (raw is! Map<String, dynamic>) {
+          throw const FormatException('备份中存在无效榜单');
+        }
+        final parsed = Board.fromJson(raw);
+        final itemKeys = <String>{};
+        final tierIds = {for (final tier in parsed.tiers) tier.id};
+        if (tierIds.length != parsed.tiers.length) {
+          throw const FormatException('备份中存在重复档位 ID');
+        }
+        for (final item in parsed.items) {
+          if (!itemKeys.add(item.ref.key) ||
+              (item.tierId != null && !tierIds.contains(item.tierId)) ||
+              item.effectiveRate < 0 || item.effectiveRate > 10) {
+            throw const FormatException('备份中存在重复条目或非法评分/档位');
+          }
+        }
+        final board = existingIds.contains(parsed.id)
+            ? Board.fromJson({
+                ...raw,
+                'id': null,
+                'title': parsed.title.isEmpty ? '导入的谱' : '${parsed.title}（导入）',
+              })
+            : parsed;
+        existingIds.add(board.id);
+        importedBoards.add(board);
       }
+      await db.upsertBoards([for (final board in importedBoards) board.toJson()]);
+      boards.insertAll(0, importedBoards);
+      boards.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      notifyListeners();
+      final imported = importedBoards.length;
       final settingsMap = decoded['settings'];
       if (settingsMap is Map) {
         final mode = settingsMap['themeMode'];
@@ -499,13 +537,16 @@ class AppState extends ChangeNotifier {
 
   /// 保存手动代理并立刻重建所有网络客户端，不用重启 App。
   Future<void> setProxyRules(String raw) async {
-    proxyRules = raw.trim();
+    final next = raw.trim();
+    // 先验证地址，避免将错误配置写入设置导致下次启动失败。
+    SystemProxy.setOverride(next);
+    proxyRules = next;
     await settings.set(SettingsRepository.proxyRules, proxyRules);
-    SystemProxy.setOverride(proxyRules);
     bangumi.refreshClient();
     bilibili.refreshClient();
     webSession.refreshClient();
     biliSession.refreshClient();
+    auth.refreshClient();
     resetRankumiCacheManager();
     notifyListeners();
   }
@@ -522,7 +563,11 @@ class AppState extends ChangeNotifier {
           const Duration(seconds: 12),
         );
         await response.drain<void>();
-        return NetworkProbe(name, true, 'HTTP ${response.statusCode}');
+        return NetworkProbe(
+          name,
+          response.statusCode >= 200 && response.statusCode < 400,
+          'HTTP ${response.statusCode}',
+        );
       } catch (error) {
         return NetworkProbe(name, false, '$error');
       }
@@ -562,6 +607,17 @@ class AppState extends ChangeNotifier {
       password: password,
       captcha: captcha,
     );
+    if (bangumi.hasToken) {
+      // 网页 Cookie 与令牌若属于不同账号，禁止使用旧令牌写入新账号的收藏。
+      String? tokenUser;
+      try {
+        tokenUser = (await bangumi.getMe())?.username;
+      } catch (_) {}
+      if (tokenUser?.toLowerCase() != name.toLowerCase()) {
+        await secure.clearSession();
+        bangumi.setToken(null);
+      }
+    }
     await secure.saveWebSession(webSession.cookieSnapshot, name);
     await setUsername(name);
     await secure.saveUsername(name);
@@ -580,6 +636,11 @@ class AppState extends ChangeNotifier {
       final me = await bangumi.getMe();
       if (me == null || me.username.isEmpty) {
         throw AuthException('令牌无效：拿不到用户信息。');
+      }
+      if (webSession.isLoggedIn &&
+          webSession.username?.toLowerCase() != me.username.toLowerCase()) {
+        await secure.clearWebSession();
+        webSession.clear();
       }
       await secure.savePersonalToken(value);
       await setUsername(me.username);
@@ -611,6 +672,11 @@ class AppState extends ChangeNotifier {
     try {
       final me = await bangumi.getMe();
       if (me != null && me.username.isNotEmpty) {
+        if (webSession.isLoggedIn &&
+            webSession.username?.toLowerCase() != me.username.toLowerCase()) {
+          await secure.clearWebSession();
+          webSession.clear();
+        }
         await setUsername(me.username);
         await secure.saveUsername(me.username);
       }
@@ -636,6 +702,11 @@ class AppState extends ChangeNotifier {
     bangumi.setToken(bundle.accessToken);
     final me = await bangumi.getMe();
     if (me != null && me.username.isNotEmpty) {
+      if (webSession.isLoggedIn &&
+          webSession.username?.toLowerCase() != me.username.toLowerCase()) {
+        await secure.clearWebSession();
+        webSession.clear();
+      }
       await setUsername(me.username);
       await secure.saveUsername(me.username);
     }

@@ -95,7 +95,8 @@ class BilibiliWebSession {
   }
 
   /// 登录成功后拉一次 nav，拿到 UID / 昵称，并确认 cookie 有效。
-  Future<bool> verify() async {
+  /// null 表示网络故障，不能据此判定会话失效。
+  Future<bool?> verify() async {
     if (_cookies.isEmpty) return false;
     try {
       final data = await _getJson(
@@ -108,7 +109,7 @@ class BilibiliWebSession {
       _name = (payload['uname'] ?? '').toString();
       return _uid != null;
     } catch (_) {
-      return false;
+      return null;
     }
   }
 
@@ -116,7 +117,7 @@ class BilibiliWebSession {
   Future<List<AnimeRef>> fetchFollows({
     int followStatus = 0,
     int type = 1,
-    int maxPages = 60,
+    int maxPages = 300,
     void Function(int loaded)? onProgress,
   }) async {
     final uid = _uid;
@@ -164,6 +165,9 @@ class BilibiliWebSession {
       }
       onProgress?.call(result.length);
       if (list.length < 30) break;
+      if (page == maxPages) {
+        throw ApiException('追番数量超过单次读取上限，请缩小范围后重试');
+      }
       await Future<void>.delayed(const Duration(milliseconds: 120));
     }
     return result;
@@ -173,7 +177,9 @@ class BilibiliWebSession {
     Uri uri, {
     String? referer,
   }) async {
-    final request = await _client.getUrl(uri);
+    final request = await _client.getUrl(uri).timeout(
+      const Duration(seconds: 20),
+    );
     request.headers.set(HttpHeaders.userAgentHeader, _userAgent);
     request.headers.set(HttpHeaders.acceptHeader, 'application/json');
     if (referer != null) {
@@ -189,7 +195,9 @@ class BilibiliWebSession {
     }
     final HttpClientResponse response;
     try {
-      response = await request.close();
+      response = await request.close().timeout(
+        const Duration(seconds: 20),
+      );
     } on HandshakeException catch (error) {
       throw ApiException('B 站 TLS 握手失败：${error.message}');
     } on SocketException catch (error) {
@@ -204,8 +212,13 @@ class BilibiliWebSession {
     }
     final raw = await response.fold<List<int>>(
       <int>[],
-      (buffer, chunk) => buffer..addAll(chunk),
-    );
+      (buffer, chunk) {
+        if (buffer.length + chunk.length > 8 * 1024 * 1024) {
+          throw ApiException('B 站响应数据过大');
+        }
+        return buffer..addAll(chunk);
+      },
+    ).timeout(const Duration(seconds: 20));
     final data = jsonDecode(utf8.decode(raw, allowMalformed: true));
     if (data is! Map<String, dynamic>) {
       throw ApiException('B 站返回了无法解析的响应');

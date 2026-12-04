@@ -39,6 +39,8 @@ class _BiliLoginDialogState extends State<_BiliLoginDialog> {
   BilibiliQrStatus _status = BilibiliQrStatus.waiting;
   String? _error;
   bool _finishing = false;
+  bool _polling = false;
+  int _qrGeneration = 0;
 
   @override
   void initState() {
@@ -58,10 +60,12 @@ class _BiliLoginDialogState extends State<_BiliLoginDialog> {
   }
 
   Future<void> _poll() async {
-    if (_finishing || !mounted) return;
+    if (_finishing || _polling || !mounted) return;
+    _polling = true;
+    final generation = _qrGeneration;
     try {
       final status = await widget.app.biliSession.pollQr(_code.key);
-      if (!mounted) return;
+      if (!mounted || generation != _qrGeneration) return;
       if (status == _status) return;
       setState(() => _status = status);
       if (status == BilibiliQrStatus.confirmed) {
@@ -73,7 +77,7 @@ class _BiliLoginDialogState extends State<_BiliLoginDialog> {
         _timer?.cancel();
       }
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _qrGeneration) return;
       _timer?.cancel();
       setState(() {
         _error = '$error';
@@ -83,18 +87,22 @@ class _BiliLoginDialogState extends State<_BiliLoginDialog> {
           _status = BilibiliQrStatus.expired;
         }
       });
+    } finally {
+      _polling = false;
     }
   }
 
   Future<void> _refresh() async {
     _timer?.cancel();
+    _qrGeneration++;
     setState(() {
       _status = BilibiliQrStatus.waiting;
       _error = null;
     });
+    final generation = _qrGeneration;
     try {
       final code = await widget.app.biliSession.generateQr();
-      if (!mounted) return;
+      if (!mounted || generation != _qrGeneration) return;
       setState(() => _code = code);
       _startPolling();
     } catch (error) {

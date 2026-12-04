@@ -37,7 +37,7 @@ class JsonHttp {
     Uri uri, {
     Object? body,
     Map<String, String>? headers,
-    int retries = 1,
+    int retries = 0,
   }) {
     return _withRetry(
       () => _client
@@ -54,7 +54,7 @@ class JsonHttp {
   Future<dynamic> postForm(
     Uri uri,
     Map<String, String> fields, {
-    int retries = 1,
+    int retries = 0,
   }) {
     return _withRetry(
       () => _client
@@ -80,7 +80,12 @@ class JsonHttp {
         final retryable = status == 429 || status >= 500;
         if (retryable && attempt < retries) {
           attempt++;
-          await Future<void>.delayed(Duration(milliseconds: 400 * attempt));
+          final seconds = int.tryParse(response.headers['retry-after'] ?? '');
+          await Future<void>.delayed(
+            seconds != null && seconds > 0
+                ? Duration(seconds: seconds > 30 ? 30 : seconds)
+                : Duration(milliseconds: 400 * attempt),
+          );
           continue;
         }
         throw ApiException(
