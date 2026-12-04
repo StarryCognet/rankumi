@@ -221,22 +221,24 @@ class _AccountSettingsPageState extends State<AccountSettingsPage> {
                   onFieldSubmitted: (_) => _login(),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                child: Row(
-                  children: [
-                    FilledButton(
-                      onPressed: _busy ? null : _login,
-                      child: const Text('登录 Bangumi'),
-                    ),
-                    const SizedBox(width: 10),
-                    TextButton(
-                      onPressed: _busy ? null : _loginWithToken,
-                      child: const Text('用个人令牌'),
-                    ),
-                  ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      FilledButton(
+                        onPressed: _busy ? null : _login,
+                        child: const Text('登录 Bangumi'),
+                      ),
+                      TextButton(
+                        onPressed: _busy ? null : _loginWithToken,
+                        child: const Text('用个人令牌'),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
             ],
           ),
         const SizedBox(height: 16),

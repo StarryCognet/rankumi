@@ -140,7 +140,7 @@ class _TierViewState extends State<TierView> {
                     setState(() => _onlyUnassigned = !_onlyUnassigned),
               ),
               Chip(
-                label: _selecting ? '退出多选' : '多选',
+                label: '多选',
                 selected: _selecting,
                 onPressed: _toggleSelecting,
               ),
@@ -150,24 +150,19 @@ class _TierViewState extends State<TierView> {
                   onPressed: _selectUnassigned,
                   child: const Text('全选未分级'),
                 ),
-                if (_selected.isNotEmpty)
-                  TextButton(
-                    onPressed: () => setState(_selected.clear),
-                    child: const Text('清空选择'),
-                  ),
               ],
               TextButton(
-                onPressed: () => setState(_collapsed.clear),
-                child: const Text('全部展开'),
-              ),
-              TextButton(
                 onPressed: () => setState(() {
-                  _collapsed
-                    ..clear()
-                    ..addAll(board.tiers.map((tier) => tier.id));
-                  _collapsed.add(_unassignedKey);
+                  if (_collapsed.isEmpty) {
+                    _collapsed
+                      ..clear()
+                      ..addAll(board.tiers.map((tier) => tier.id));
+                    _collapsed.add(_unassignedKey);
+                  } else {
+                    _collapsed.clear();
+                  }
                 }),
-                child: const Text('全部收起'),
+                child: Text(_collapsed.isEmpty ? '全部收起' : '全部展开'),
               ),
               if (limited)
                 Text(
@@ -285,6 +280,11 @@ class _TierViewState extends State<TierView> {
                   ),
                 ),
                 const Spacer(),
+                if (_selected.isNotEmpty)
+                  TextButton(
+                    onPressed: () => setState(_selected.clear),
+                    child: const Text('清空'),
+                  ),
                 TextButton(
                   onPressed: _toggleSelecting,
                   child: const Text('退出多选'),
@@ -453,6 +453,8 @@ class _TierRow extends StatelessWidget {
           children: [
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 15,
@@ -462,6 +464,7 @@ class _TierRow extends StatelessWidget {
             ),
             Text(
               '${items.length}',
+              maxLines: 1,
               style: TextStyle(
                 fontSize: 10,
                 fontWeight: FontWeight.w600,
@@ -470,13 +473,17 @@ class _TierRow extends StatelessWidget {
             ),
             if (!collapsed && tier != null)
               PopupAnchor(
-                targetBuilder: (open) => IconButton(
-                  icon: GlyphIcon(
-                    Glyphs.more,
-                    size: 16,
-                    color: onTierColor.withValues(alpha: 0.72),
+                targetBuilder: (open) => PressRegion(
+                  onTap: open,
+                  shape: AppShape.sm,
+                  child: Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: GlyphIcon(
+                      Glyphs.more,
+                      size: 16,
+                      color: onTierColor.withValues(alpha: 0.72),
+                    ),
                   ),
-                  onPressed: open,
                 ),
                 popupBuilder: (_) => PopupMenu(
                   items: [

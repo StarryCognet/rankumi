@@ -52,7 +52,7 @@ Windows + Android，同一套 Flutter 代码。
 - 首页未登录也能用；登录只用于更方便地导入自己的（含私密）Bangumi 收藏。
 - 数据层、SQLite、撤销重做、PNG/JSON 导出保持原样；SQLite 已升到 v2（新增回收站表）。
 - `flutter analyze`：无 error/warning（仅 window_manager legacy 与少量 lint info）。
-- `flutter test`：60/60 通过。
+- `flutter test`：63/63 通过。
 - Windows / Android debug 构建见下方命令。
 
 > **许可证提醒**：`prism_ui` 是 **GPL-3.0**。代码已 vendor 到 `third_party/prism_ui`（仅补了一个 Flutter 3.47 的 import）。

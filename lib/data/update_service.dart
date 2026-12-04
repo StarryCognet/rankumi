@@ -6,7 +6,18 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../core/constants.dart';
 import '../core/system_proxy.dart';
+
+/// 更新检查的友好错误；UI 直接展示 message，不再显示原始 Exception。
+class UpdateException implements Exception {
+  const UpdateException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
 
 class UpdateInfo {
   const UpdateInfo({
@@ -39,7 +50,6 @@ class UpdateInfo {
 
 class UpdateService {
   static const String repo = 'StarryCognet/rankumi';
-  static const String _userAgent = 'Rankumi';
 
   Future<UpdateInfo> check() async {
     // Atom feed 不消耗 GitHub API 的匿名配额，优先用它；失败再走 REST API。
@@ -60,12 +70,24 @@ class UpdateService {
             Uri.parse('https://api.github.com/repos/$repo/releases/latest'),
             headers: const {
               'Accept': 'application/vnd.github+json',
-              'User-Agent': _userAgent,
+              'X-GitHub-Api-Version': '2022-11-28',
+              'User-Agent': kUserAgent,
             },
           )
           .timeout(const Duration(seconds: 15));
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw Exception('GitHub HTTP ${response.statusCode}');
+        final remaining = response.headers['x-ratelimit-remaining'];
+        if (response.statusCode == 403 && remaining == '0') {
+          throw const UpdateException(
+            'GitHub 匿名 API 已限流（每小时 60 次）。稍后重试，或直接打开 Release 页面手动更新。',
+          );
+        }
+        if (response.statusCode == 403) {
+          throw const UpdateException(
+            'GitHub 拒绝了请求（HTTP 403），可能是当前网络无法访问 GitHub 或触发风控。可以稍后重试，或直接打开 Release 页面。',
+          );
+        }
+        throw UpdateException('GitHub 返回 HTTP ${response.statusCode}，请稍后重试。');
       }
       final data = jsonDecode(utf8.decode(response.bodyBytes));
       if (data is! Map) throw Exception('Invalid release payload');
@@ -243,7 +265,7 @@ class UpdateService {
     final client = SystemProxy.createClient();
     try {
       final request = http.Request('GET', Uri.parse(url))
-        ..headers['User-Agent'] = _userAgent;
+        ..headers['User-Agent'] = kUserAgent;
       final response = await client
           .send(request)
           .timeout(const Duration(seconds: 30));
@@ -318,10 +340,10 @@ class UpdateService {
     final client = SystemProxy.createClient();
     try {
       final response = await client
-          .get(Uri.parse(url), headers: const {'User-Agent': _userAgent})
+          .get(Uri.parse(url), headers: const {'User-Agent': kUserAgent})
           .timeout(const Duration(seconds: 20));
       if (response.statusCode != 200) {
-        throw Exception('校验文件下载 HTTP ${response.statusCode}');
+        throw UpdateException('GitHub 请求失败（HTTP ${response.statusCode}）。');
       }
       return utf8.decode(response.bodyBytes, allowMalformed: true);
     } finally {

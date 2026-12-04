@@ -429,25 +429,19 @@ class _BoardHeader extends StatelessWidget {
           ),
         ),
         const Spacer(),
-        if (wide)
+        if (wide) ...[
           OutlinedButton.icon(
             onPressed: () => HomeActions.import(context),
             icon: const GlyphIcon(AppGlyphs.importArrow, size: 16),
             label: const Text('导入'),
-          )
-        else
-          OutlinedButton(
-            onPressed: () => HomeActions.import(context),
-            child: const Text('导入'),
           ),
-        const SizedBox(width: 8),
-        if (wide)
+          const SizedBox(width: 8),
           FilledButton.icon(
             onPressed: () => HomeActions.create(context),
             icon: const GlyphIcon(AppGlyphs.add, size: 16),
             label: const Text('新建'),
-          )
-        else
+          ),
+        ] else
           FilledButton(
             onPressed: () => HomeActions.create(context),
             child: const Text('新建'),
@@ -460,6 +454,12 @@ class _BoardHeader extends StatelessWidget {
           ),
           popupBuilder: (_) => PopupMenu(
             items: [
+              if (!wide)
+                PopupMenuItem(
+                  label: '从 Bangumi / B 站导入',
+                  glyph: AppGlyphs.importArrow,
+                  onPressed: () => HomeActions.import(context),
+                ),
               PopupMenuItem(
                 label: '导入 JSON / 备份',
                 glyph: AppGlyphs.importArrow,

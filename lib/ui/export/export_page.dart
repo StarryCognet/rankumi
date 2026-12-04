@@ -272,7 +272,10 @@ class _ExportPageState extends State<ExportPage> {
                 context.bottomInset + 24,
               ),
               children: [
-                SizedBox(height: 440, child: preview),
+                SizedBox(
+                  height: constraints.maxHeight < 700 ? 340 : 400,
+                  child: preview,
+                ),
                 const SizedBox(height: 14),
                 options,
               ],

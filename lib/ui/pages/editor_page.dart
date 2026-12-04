@@ -395,26 +395,30 @@ class _EditorPageState extends State<EditorPage> {
                         ),
                       ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                       child: Row(
                         children: [
                           _SaveIndicator(
                             controller: _controller,
                             onRetry: _controller.flush,
                           ),
-                          if (_hint != null) ...[
-                            const SizedBox(width: 12),
-                            Text(
-                              _hint!,
-                              style: AppTextStyle.caption2
-                                  .of(context)
-                                  .copyWith(
-                                    color: scheme.primary,
-                                    fontWeight: FontWeight.w600,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _hint == null
+                                ? const SizedBox.shrink()
+                                : Text(
+                                    _hint!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextStyle.caption2
+                                        .of(context)
+                                        .copyWith(
+                                          color: scheme.primary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                   ),
-                            ),
-                          ],
-                          const Spacer(),
+                          ),
+                          const SizedBox(width: 8),
                           Text(
                             '${board.items.length} 部',
                             style: AppTextStyle.caption2

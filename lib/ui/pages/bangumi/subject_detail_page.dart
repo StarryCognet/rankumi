@@ -232,14 +232,18 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
                               .copyWith(color: scheme.primary),
                         ),
                         const SizedBox(width: 6),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Text(
-                            '${detail.rank != null ? '#${detail.rank} · ' : ''}'
-                            '${detail.ratingTotal} 人评分',
-                            style: AppTextStyle.caption1
-                                .of(context)
-                                .copyWith(color: scheme.onSurfaceVariant),
+                        Flexible(
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Text(
+                              '${detail.rank != null ? '#${detail.rank} · ' : ''}'
+                              '${detail.ratingTotal} 人评分',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyle.caption1
+                                  .of(context)
+                                  .copyWith(color: scheme.onSurfaceVariant),
+                            ),
                           ),
                         ),
                       ],

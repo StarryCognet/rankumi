@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants.dart';
+import '../../../data/update_service.dart';
 import '../../../state/app_state.dart';
 import '../../dialogs.dart';
 import '../../glyphs.dart';
@@ -38,7 +39,28 @@ class AboutPage extends StatelessWidget {
       await showUpdateDialog(context, state: app, info: info);
     } catch (error) {
       if (!context.mounted) return;
-      await showMessage(context, title: '检查更新失败', message: '$error');
+      final open = await showFloatingDialog<bool>(
+        context: context,
+        child: AlertDialog(
+          title: '检查更新失败',
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('稍后再试'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('打开 Release 页面'),
+            ),
+          ],
+          child: Text(
+            error is UpdateException
+                ? '${error.message}\n\n也可以直接打开 Release 页面手动下载。'
+                : '检查更新失败：$error',
+          ),
+        ),
+      );
+      if (open == true) await _open(_releasesUrl);
     }
   }
 

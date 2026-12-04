@@ -114,18 +114,18 @@ class _ScoreViewState extends State<ScoreView> {
                     setState(() => _onlyUnrated = !_onlyUnrated),
               ),
               TextButton(
-                onPressed: () => setState(_collapsed.clear),
-                child: const Text('全部展开'),
-              ),
-              TextButton(
                 onPressed: () => setState(() {
-                  _collapsed
-                    ..clear()
-                    ..addAll([
-                      for (var rate = 10; rate >= 0; rate--) rate,
-                    ]);
+                  if (_collapsed.isEmpty) {
+                    _collapsed
+                      ..clear()
+                      ..addAll([
+                        for (var rate = 10; rate >= 0; rate--) rate,
+                      ]);
+                  } else {
+                    _collapsed.clear();
+                  }
                 }),
-                child: const Text('全部收起'),
+                child: Text(_collapsed.isEmpty ? '全部收起' : '全部展开'),
               ),
               if (limited)
                 Text(
