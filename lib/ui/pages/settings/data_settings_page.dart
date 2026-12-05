@@ -38,7 +38,7 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
   Future<void> _exportBackup() async {
     final app = context.read<AppState>();
     try {
-      final json = app.exportBackup();
+      final json = await app.exportBackup();
       final stamp = DateTime.now()
           .toIso8601String()
           .replaceAll(RegExp(r'[:.]'), '-')
@@ -93,13 +93,50 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
     }
   }
 
+  Future<void> _pruneLocalPhotos() async {
+    final app = context.read<AppState>();
+    try {
+      final usage = await app.localPhotoUsage();
+      if (!mounted) return;
+      if (usage.count == 0) {
+        await showMessage(context, title: '没有本地照片', message: '还没有上传过本地照片。');
+        return;
+      }
+      final confirmed = await confirmDialog(
+        context,
+        title: '清理未使用的照片？',
+        message:
+            '本机共有 ${usage.count} 张本地照片（${_formatBytes(usage.bytes)}）。'
+            '只删除没有任何谱（含回收站）引用的照片，已使用的封面不受影响。',
+        confirm: '清理',
+        destructive: true,
+      );
+      if (!confirmed || !mounted) return;
+      final removed = await app.pruneUnusedLocalPhotos();
+      if (!mounted) return;
+      await showMessage(
+        context,
+        title: '清理完成',
+        message: removed == 0 ? '没有未使用的照片。' : '已删除 $removed 张未使用的照片。',
+      );
+    } catch (error) {
+      if (mounted) setState(() => _error = '清理照片失败：$error');
+    }
+  }
+
+  static String _formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final scheme = context.colorScheme;
     return SettingsScaffold(
       title: '数据与备份',
-      intro: '榜单保存在本机。备份包含榜单、主题和用户名，不含登录凭据。',
+      intro: '榜单和本地照片保存在本机。备份包含榜单、主题、用户名和上传的照片，不含登录凭据。',
       children: [
         if (_error != null) SettingsErrorBanner(message: _error!),
         generateSection(
@@ -130,6 +167,12 @@ class _DataSettingsPageState extends State<DataSettingsPage> {
               title: const Text('清理封面缓存'),
               subtitle: const Text('释放内存和磁盘里的封面图'),
               onPressed: _clearCoverCache,
+            ),
+            DecorationListItem(
+              leading: const GlyphIcon(AppGlyphs.trash),
+              title: const Text('清理未使用的本地照片'),
+              subtitle: const Text('删除没有任何谱引用的上传照片'),
+              onPressed: _pruneLocalPhotos,
             ),
             if (_dbPath != null)
               Padding(

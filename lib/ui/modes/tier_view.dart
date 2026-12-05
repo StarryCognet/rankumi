@@ -10,17 +10,14 @@ import '../../state/board_controller.dart';
 import '../breakpoints.dart';
 import '../dialogs.dart';
 import '../glyphs.dart';
+import '../theme.dart';
 import '../widgets/drag_auto_scroll.dart';
 import '../widgets/item_sheet.dart';
 import '../widgets/poster_card.dart';
 
 /// 分级板：档位可增删改色，卡片可跨档拖拽。
 class TierView extends StatefulWidget {
-  const TierView({
-    super.key,
-    required this.controller,
-    this.coverScale = 1.0,
-  });
+  const TierView({super.key, required this.controller, this.coverScale = 1.0});
 
   final BoardController controller;
 
@@ -120,10 +117,10 @@ class _TierViewState extends State<TierView> {
       controller: _scrollController,
       scrollCacheExtent: const ScrollCacheExtent.pixels(600),
       padding: EdgeInsets.fromLTRB(
-        14,
-        4,
-        14,
-        context.bottomInset + (_selecting ? 148 : 24),
+        RankumiSpace.md,
+        RankumiSpace.xs,
+        RankumiSpace.md,
+        context.bottomInset + (_selecting ? 148 : RankumiSpace.xl),
       ),
       children: [
         Padding(
@@ -192,8 +189,7 @@ class _TierViewState extends State<TierView> {
           onToggle: () => _toggleCollapsed(_unassignedKey),
           maxCards: cap,
           expanded: _expandedGroups.contains(_unassignedKey),
-          onShowMore: () =>
-              setState(() => _expandedGroups.add(_unassignedKey)),
+          onShowMore: () => setState(() => _expandedGroups.add(_unassignedKey)),
           selecting: _selecting,
           selectedKeys: _selected,
           onSelect: _toggleItem,
@@ -212,8 +208,7 @@ class _TierViewState extends State<TierView> {
               onToggle: () => _toggleCollapsed(tier.id),
               maxCards: cap,
               expanded: _expandedGroups.contains(tier.id),
-              onShowMore: () =>
-                  setState(() => _expandedGroups.add(tier.id)),
+              onShowMore: () => setState(() => _expandedGroups.add(tier.id)),
               selecting: _selecting,
               selectedKeys: _selected,
               onSelect: _toggleItem,
@@ -274,10 +269,7 @@ class _TierViewState extends State<TierView> {
               children: [
                 Text(
                   _selected.isEmpty ? '点卡片选择番剧' : '已选 ${_selected.length} 部',
-                  style: AppTextStyle.subheadline.of(
-                    context,
-                    emphasized: true,
-                  ),
+                  style: AppTextStyle.subheadline.of(context, emphasized: true),
                 ),
                 const Spacer(),
                 if (_selected.isNotEmpty)
@@ -296,9 +288,9 @@ class _TierViewState extends State<TierView> {
               children: [
                 Text(
                   '移到',
-                  style: AppTextStyle.caption1.of(context).copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  style: AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: scheme.onSurfaceVariant),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -436,92 +428,104 @@ class _TierRow extends StatelessWidget {
     final items = board.itemsInTier(tier?.id);
     final visibleItems = expanded ? items : items.take(maxCards).toList();
     final scheme = context.colorScheme;
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final emptyTierMinHeight = tier == null
+        ? 72.0
+        : (96 + (textScale - 1) * 24).ceilToDouble();
     final tierColor = Color(colorValue);
     // 档位色可能是浅黄/浅绿，固定白字会看不清；按亮度自动切黑/白。
-    final onTierColor = tierColor.computeLuminance() > 0.55
+    final onTierColor = tierColor.computeLuminance() > 0.179
         ? const Color(0xFF1B1C1F)
         : const Color(0xFFFFFFFF);
-    final labelContent = GestureDetector(
-      onTap: onToggle,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        width: labelWidth,
-        color: tierColor,
-        padding: EdgeInsets.fromLTRB(4, collapsed ? 10 : 14, 4, 10),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w900,
-                color: onTierColor,
+    final labelContent = Semantics(
+      button: true,
+      label: '$label 档位，${items.length} 部，${collapsed ? '展开' : '收起'}',
+      child: GestureDetector(
+        onTap: onToggle,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          width: labelWidth,
+          color: tierColor,
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                  color: onTierColor,
+                ),
               ),
-            ),
-            Text(
-              '${items.length}',
-              maxLines: 1,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: onTierColor.withValues(alpha: 0.72),
+              Text(
+                '${items.length}',
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: onTierColor,
+                ),
               ),
-            ),
-            if (!collapsed && tier != null)
-              PopupAnchor(
-                targetBuilder: (open) => PressRegion(
-                  onTap: open,
-                  shape: AppShape.sm,
-                  child: Padding(
-                    padding: const EdgeInsets.all(3),
-                    child: GlyphIcon(
-                      Glyphs.more,
-                      size: 16,
-                      color: onTierColor.withValues(alpha: 0.72),
+              if (!collapsed && tier != null)
+                PopupAnchor(
+                  targetBuilder: (open) => Semantics(
+                    button: true,
+                    label: '$label 档位设置',
+                    child: PressRegion(
+                      onTap: open,
+                      shape: AppShape.sm,
+                      child: Padding(
+                        padding: const EdgeInsets.all(3),
+                        child: GlyphIcon(
+                          Glyphs.more,
+                          size: 16,
+                          color: onTierColor,
+                        ),
+                      ),
                     ),
                   ),
+                  popupBuilder: (_) => PopupMenu(
+                    items: [
+                      PopupMenuItem(
+                        label: '重命名',
+                        glyph: AppGlyphs.edit,
+                        onPressed: () => _rename(context),
+                      ),
+                      PopupMenuItem(
+                        label: '改颜色',
+                        glyph: AppGlyphs.star,
+                        onPressed: () => _changeColor(context),
+                      ),
+                      PopupMenuItem(
+                        label: '上移',
+                        glyph: AppGlyphs.up,
+                        onPressed: () => controller.moveTier(tier!.id, -1),
+                      ),
+                      PopupMenuItem(
+                        label: '下移',
+                        glyph: AppGlyphs.down,
+                        onPressed: () => controller.moveTier(tier!.id, 1),
+                      ),
+                      PopupMenuItem(
+                        label: '删除档位',
+                        glyph: AppGlyphs.trash,
+                        danger: true,
+                        onPressed: () => controller.deleteTier(tier!.id),
+                      ),
+                    ],
+                  ),
                 ),
-                popupBuilder: (_) => PopupMenu(
-                  items: [
-                    PopupMenuItem(
-                      label: '重命名',
-                      glyph: AppGlyphs.edit,
-                      onPressed: () => _rename(context),
-                    ),
-                    PopupMenuItem(
-                      label: '改颜色',
-                      glyph: AppGlyphs.star,
-                      onPressed: () => _changeColor(context),
-                    ),
-                    PopupMenuItem(
-                      label: '上移',
-                      glyph: AppGlyphs.up,
-                      onPressed: () => controller.moveTier(tier!.id, -1),
-                    ),
-                    PopupMenuItem(
-                      label: '下移',
-                      glyph: AppGlyphs.down,
-                      onPressed: () => controller.moveTier(tier!.id, 1),
-                    ),
-                    PopupMenuItem(
-                      label: '删除档位',
-                      glyph: AppGlyphs.trash,
-                      danger: true,
-                      onPressed: () => controller.deleteTier(tier!.id),
-                    ),
-                  ],
-                ),
+              GlyphIcon(
+                collapsed ? AppGlyphs.down : AppGlyphs.up,
+                size: 14,
+                color: onTierColor,
               ),
-            GlyphIcon(
-              collapsed ? AppGlyphs.down : AppGlyphs.up,
-              size: 14,
-              color: onTierColor.withValues(alpha: 0.6),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -552,7 +556,7 @@ class _TierRow extends StatelessWidget {
                         constraints: BoxConstraints(
                           minHeight: collapsed
                               ? 64
-                              : (items.isEmpty ? 104 : 118),
+                              : (items.isEmpty ? emptyTierMinHeight : 118),
                         ),
                         padding: const EdgeInsets.all(10),
                         color: candidate.isNotEmpty
@@ -565,7 +569,8 @@ class _TierRow extends StatelessWidget {
                                 child: Center(
                                   child: Text(
                                     '已收起 ${items.length} 部，点击展开',
-                                    style: AppTextStyle.footnote.of(context)
+                                    style: AppTextStyle.footnote
+                                        .of(context)
                                         .copyWith(
                                           color: scheme.onSurfaceVariant,
                                         ),
@@ -607,9 +612,8 @@ class _TierRow extends StatelessWidget {
                                           selected: selectedKeys.contains(
                                             visibleItems[i].ref.key,
                                           ),
-                                          onToggle: () => onSelect(
-                                            visibleItems[i].ref.key,
-                                          ),
+                                          onToggle: () =>
+                                              onSelect(visibleItems[i].ref.key),
                                         ),
                                     ],
                                   ),

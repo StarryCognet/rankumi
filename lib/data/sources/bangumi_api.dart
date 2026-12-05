@@ -67,8 +67,7 @@ class BangumiApi {
   Future<List<dynamic>> _calendarDays() async {
     final cached = _calendarRawCache;
     if (cached != null &&
-        DateTime.now().difference(cached.$1) <
-            const Duration(minutes: 10)) {
+        DateTime.now().difference(cached.$1) < const Duration(minutes: 10)) {
       return cached.$2;
     }
     final data = await _http.getJson(
@@ -164,9 +163,7 @@ class BangumiApi {
         }
       }
     }
-    result.sort(
-      (a, b) => (b.bangumiScore ?? 0).compareTo(a.bangumiScore ?? 0),
-    );
+    result.sort((a, b) => (b.bangumiScore ?? 0).compareTo(a.bangumiScore ?? 0));
     final top = result.take(20).toList();
     _calendarCache = (day, DateTime.now(), top);
     return top;
@@ -176,8 +173,7 @@ class BangumiApi {
   Future<List<AnimeRef>> getCalendarTopRated() async {
     final cached = _topRatedCache;
     if (cached != null &&
-        DateTime.now().difference(cached.$1) <
-            const Duration(minutes: 10)) {
+        DateTime.now().difference(cached.$1) < const Duration(minutes: 10)) {
       return cached.$2;
     }
     final days = await _calendarDays();
@@ -192,9 +188,7 @@ class BangumiApi {
       }
     }
     final result = byId.values.toList()
-      ..sort(
-        (a, b) => (b.bangumiScore ?? 0).compareTo(a.bangumiScore ?? 0),
-      );
+      ..sort((a, b) => (b.bangumiScore ?? 0).compareTo(a.bangumiScore ?? 0));
     final top = result.take(20).toList();
     _topRatedCache = (DateTime.now(), top);
     return top;
@@ -427,9 +421,8 @@ class BangumiApi {
   }) async {
     try {
       final data = await _http.getJson(
-        Uri.parse('$kBangumiApiBase/v0/subjects/$subjectId/comments').replace(
-          queryParameters: {'limit': '$limit', 'offset': '0'},
-        ),
+        Uri.parse('$kBangumiApiBase/v0/subjects/$subjectId/comments')
+            .replace(queryParameters: {'limit': '$limit', 'offset': '0'}),
         headers: _authHeaders,
       );
       final list = data is Map<String, dynamic> ? data['data'] : data;
@@ -438,17 +431,13 @@ class BangumiApi {
       for (final raw in list) {
         if (raw is! Map) continue;
         final user = raw['user'];
-        final username = user is Map
-            ? (user['username'] ?? '').toString()
-            : '';
+        final username = user is Map ? (user['username'] ?? '').toString() : '';
         final comment = (raw['comment'] ?? '').toString();
         if (username.isEmpty && comment.trim().isEmpty) continue;
         result.add(
           BangumiComment(
             username: username,
-            nickname: user is Map
-                ? (user['nickname'] ?? '').toString()
-                : '',
+            nickname: user is Map ? (user['nickname'] ?? '').toString() : '',
             avatar: user is Map ? _imageOf(user['avatar']) : '',
             rate: (raw['rate'] as num?)?.toInt() ?? 0,
             comment: comment,
@@ -491,9 +480,7 @@ class BangumiApi {
     required int rate,
   }) async {
     if (!hasToken) {
-      throw AuthException(
-        '改 Bangumi 收藏需要个人令牌，请在「我的 → 账号与登录」里用个人令牌登录。',
-      );
+      throw AuthException('改 Bangumi 收藏需要个人令牌，请在「我的 → 账号与登录」里用个人令牌登录。');
     }
     await _http.postJson(
       Uri.parse('$kBangumiApiBase/v0/users/-/collections/$subjectId'),
@@ -578,6 +565,7 @@ class BangumiApi {
     final all = <AnimeRef>[];
     var offset = 0;
     var total = 0;
+    var exhausted = false;
     for (var page = 0; page < maxPages; page++) {
       final result = await getCollections(
         username,
@@ -588,9 +576,17 @@ class BangumiApi {
       all.addAll(result.items);
       total = result.total;
       onProgress?.call(all.length, total);
-      if (all.length >= total || result.items.isEmpty) break;
+      if (all.length >= total || result.items.isEmpty) {
+        exhausted = true;
+        break;
+      }
       offset += result.items.length;
       await Future<void>.delayed(const Duration(milliseconds: 120));
+    }
+    if (!exhausted && all.length < total) {
+      throw ApiException(
+        'Bangumi 收藏超过 $maxPages 页，已读取 $offset / $total 部；结果不完整，请缩小范围后重试。',
+      );
     }
     return all;
   }

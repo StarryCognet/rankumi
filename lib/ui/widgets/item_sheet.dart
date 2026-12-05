@@ -1,18 +1,15 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/constants.dart';
-import '../../core/cover_url.dart';
-import '../../data/cover_cache.dart';
 import '../../data/models/anime_ref.dart';
 import '../../data/models/board.dart';
 import '../../state/board_controller.dart';
 import '../dialogs.dart';
 import '../glyphs.dart';
 import '../pages/bangumi/subject_detail_page.dart';
+import 'cover_image.dart';
 import 'poster_card.dart';
 
 /// 条目详情弹层：改分、移除、打开来源。
@@ -129,7 +126,10 @@ Future<void> showItemSheet(
                 const SizedBox(height: 18),
                 Row(
                   children: [
-                    Text('短评 / 备注', style: AppTextStyle.headline.of(sheetContext)),
+                    Text(
+                      '短评 / 备注',
+                      style: AppTextStyle.headline.of(sheetContext),
+                    ),
                     const Spacer(),
                     TextButton(
                       onPressed: () async {
@@ -153,7 +153,10 @@ Future<void> showItemSheet(
                       current.note!,
                       style: AppTextStyle.body
                           .of(sheetContext)
-                          .copyWith(color: scheme.onSurfaceVariant, height: 1.5),
+                          .copyWith(
+                            color: scheme.onSurfaceVariant,
+                            height: 1.5,
+                          ),
                     ),
                   )
                 else
@@ -293,22 +296,14 @@ class _Cover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final url = ref.coverUrl;
-    if (url == null || url.isEmpty) {
-      return CoverPlaceholder(title: ref.displayTitle);
+    final placeholder = CoverPlaceholder(title: ref.displayTitle);
+    if (!ref.hasLocalCover && (ref.coverUrl == null || ref.coverUrl!.isEmpty)) {
+      return placeholder;
     }
-    final cacheWidth = coverMemCacheWidth(context, 96);
-    return CachedNetworkImage(
-      cacheManager: rankumiCacheManager,
-      imageUrl: coverUrlForWidth(url, cacheWidth),
-      fit: BoxFit.cover,
-      memCacheWidth: cacheWidth,
-      httpHeaders: const {
-        'User-Agent': kUserAgent,
-        'Referer': kBilibiliReferer,
-      },
-      placeholder: (_, _) => CoverPlaceholder(title: ref.displayTitle),
-      errorWidget: (_, _, _) => CoverPlaceholder(title: ref.displayTitle),
+    return CoverImage(
+      ref: ref,
+      cacheWidth: coverMemCacheWidth(context, 96),
+      placeholder: placeholder,
     );
   }
 }

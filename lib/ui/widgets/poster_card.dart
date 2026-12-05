@@ -1,13 +1,10 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
-import '../../core/constants.dart';
-import '../../core/cover_url.dart';
-import '../../data/cover_cache.dart';
 import '../../data/models/anime_ref.dart';
 import '../theme.dart';
+import 'cover_image.dart';
 
 /// 按实际显示宽度限制解码尺寸，避免一屏几百张封面按原图解码吃满内存。
 int coverMemCacheWidth(BuildContext context, double logicalWidth) {
@@ -133,14 +130,27 @@ class _CoverState extends State<_Cover> {
   @override
   void didUpdateWidget(covariant _Cover oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.ref.coverUrl != widget.ref.coverUrl) _visible = false;
+    if (oldWidget.ref.coverUrl != widget.ref.coverUrl ||
+        oldWidget.ref.localCover != widget.ref.localCover) {
+      _visible = false;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final placeholder = CoverPlaceholder(title: widget.ref.displayTitle);
+    final hasLocal = widget.ref.hasLocalCover;
     final url = widget.ref.coverUrl;
-    if (url == null || url.isEmpty) return placeholder;
+    if (!hasLocal && (url == null || url.isEmpty)) return placeholder;
+    // 本地照片直接读盘；网络封面等滚进视口再加载。
+    if (hasLocal) {
+      return CoverImage(
+        ref: widget.ref,
+        cacheWidth: widget.cacheWidth,
+        placeholder: placeholder,
+        fadeInDuration: const Duration(milliseconds: 120),
+      );
+    }
     // 分级/评分视图会把同档位所有卡片一次性建出来；如果每张都立刻发请求，
     // 300 部就会瞬间打出 300 个封面请求，把代理和图片解码队列堵死。
     // 只在卡片真正滚进视口后才开始加载，加载过的保持不动。
@@ -152,18 +162,11 @@ class _CoverState extends State<_Cover> {
         }
       },
       child: _visible
-          ? CachedNetworkImage(
-              cacheManager: rankumiCacheManager,
-              imageUrl: coverUrlForWidth(url, widget.cacheWidth),
-              fit: BoxFit.cover,
-              memCacheWidth: widget.cacheWidth,
-              httpHeaders: const {
-                'User-Agent': kUserAgent,
-                'Referer': kBilibiliReferer,
-              },
+          ? CoverImage(
+              ref: widget.ref,
+              cacheWidth: widget.cacheWidth,
+              placeholder: placeholder,
               fadeInDuration: const Duration(milliseconds: 120),
-              placeholder: (_, _) => placeholder,
-              errorWidget: (_, _, _) => placeholder,
             )
           : placeholder,
     );

@@ -171,14 +171,14 @@ test/
 25. **导出增强**：导出页可选多种模式、前 50/100/200 部；`ExportService.savePngs/sharePngs` 支持逐张命名；预览显示第一个选中模式。
 26. **回收站与全量备份**：SQLite v2 新增 `trash` 表；删除谱先进回收站；设置里可导出/恢复全量备份（所有谱 + 主题 + 用户名，不含 cookie/密码）。首页也提供「导入 JSON」。
 27. **应用内代理与诊断**：`SystemProxy` 支持手动代理覆盖；保存后重建 `BangumiApi` / `BilibiliApi` / 两个 WebSession 的 HTTP client，并重置封面缓存；设置页四项连通性自检。
-28. **数据洞察**：`StatsPage` 按显示标题去重，展示评分分布、与 Bangumi 评分分歧 Top 8、最高分 Top 5、来源构成。
+28. **数据洞察**：`StatsPage` 按明确的 Bangumi / B 站来源 ID 聚合，展示评分分布、与 Bangumi 评分分歧 Top 8、最高分 Top 5、来源构成；无来源 ID 的手动条目按标准化标题标识。不同来源 ID 的同名作品不自动合并，以避免不同季或剧场版误合并。
 29. **B 站番剧详情**：选番卡片上的详情按钮调用已有的 `getSeason`，显示评分/简介/集数/地区，可直接选中。
 30. **首页体验**：谱多时可按标题搜索；Hero 增加「导入 JSON」；编辑器「更多」增加「随机抽一部」。
 
 31. **首页内容优先**：新手引导 `_OnboardingCard` 只在 `!homeGuideDismissed && boards.length <= 1` 时出现；日常首屏是「继续编辑 + 我的谱」。谱卡改成带 3 张封面拼贴的 `_BoardCard`，宽屏按 1000/680 断点分 3/2/1 列；统计、数据洞察、Bangumi 入口移到下方「统计与工具」。
 32. **导航与响应式**：底部 Dock 改为「我的谱 / 发现 / 我的」，设置改名「我的」；700–919px 使用 `NavigationSidebar(expanded: false)` 图标侧栏；首页/发现限宽 1080，宽屏多列。
 33. **全局搜索**：`GlobalSearchPage` 同时搜谱名和番名；`AppShell` 的 `CallbackShortcuts` 绑定 `Ctrl/⌘+K`，标题栏也有搜索图标。番剧结果点击后打开所属谱。
-34. **全部番剧聚合页**：`AllItemsPage` 按显示标题聚合所有谱条目，显示来源、最高分、短评、所在谱；这是视图层聚合，不改「每张谱自带条目」的存储模型。
+34. **全部番剧聚合页**：`AllItemsPage` 按明确的 Bangumi / B 站来源 ID 聚合所有谱条目；无来源 ID 的手动条目按标准化标题标识。不同来源 ID 的同名作品（如不同季或剧场版）不自动合并，这是避免误合并的有意安全语义。页面显示来源、最高分、短评、所在谱；这是视图层聚合，不改「每张谱自带条目」的存储模型。
 35. **分级/评分折叠**：`TierView` 增加「只看未分级」、全部展开/收起、单档折叠；`ScoreView` 增加「只看未评分」、全部展开/收起、单分组折叠。折叠时不再构建卡片。
 36. **选番收敛**：登录/用户名就绪后自动加载 Bangumi 收藏；状态改为下拉，搜索行只留「全选 + 刷新」；B 站索引把筛选/排序/全选/刷新收成两行，当前筛选 chips 横向滚动。
 37. **我的内容入口**：设置页新增「全部番剧 / 数据洞察 / 回收站」快捷入口，回收站从「数据与备份」挪到这里。
@@ -212,7 +212,7 @@ test/
 - **撤销/重做**：`BoardController` 每次变更前把整张 Board 序列化进栈（上限 60），撤销=整体还原。新增写操作必须走 `_pushUndo()` + `_changed()`。
 - **自动保存**：500ms 防抖写 SQLite；`flush()` 用于返回/导出前。
 - **存储**：SQLite 当文档库（`boards(id,title,mode,data,updated_at)`），JSON 导入导出天然一致。
-- **条目去重**：统一走 `AnimeRef.dedupeKeys`（`bgm:id` / `bili:id` / `title:显示标题`），控制器和选番页共用。
+- **条目去重**：统一走 `AnimeRef.dedupeKeys`；有来源 ID 的条目按明确 ID 匹配（`bgm:id` / `bili:id`），无来源 ID 的手动条目按标准化显示标题标识。不同来源 ID 的同名作品不会自动合并；控制器和选番页共用该规则。
 - **对决算法**：初始 sorted 为空，待排队列逐个取出，二分插入到 sorted；比较次数 O(n log n)，支持中断续排（状态存在 `duel` 里）；跳过条目不进 sorted，收尾时按原顺序补到末尾。
 - **导出与屏幕无关**：`BoardLayoutEngine` 只算矩形，`ExportRenderer` 只画 Canvas；预览和保存走同一条管线，避免两套版式漂移。
 
@@ -228,7 +228,7 @@ test/
 6. **验证私有收藏导入 + 封面**：登录后「Bangumi 收藏」应能读到私密条目；封面 CDN `lain.bgm.tv` 必须走代理（`rankumiCacheManager` 已接，代理设置会重建缓存管理器）。
 7. **Android 真机**：`build/app/outputs/flutter-apk/app-debug.apk`，验证选番、登录、批量整理、导出存相册/分享、回收站、全局搜索。
 8. **导出视觉打磨**：真实封面裁剪、超长标题、分页边界、深色水印可读性；宽屏/窄屏各看一遍。
-9. **依赖清理**：`flutter_web_auth_2` / `webview_flutter` 已不再需要（登录改成网页 cookie），可删掉以消除 Gradle KGP 警告。
+9. **依赖清理**：`flutter_web_auth_2` / `webview_flutter` 已从依赖中移除（登录改成网页 cookie）；无关的旧 OAuth 代码仍保留，后续可单独评估清理。
 10. **window_manager 迁移**：从 `legacy.dart` 换成 0.6 原生 API，清掉剩余 deprecation info。
 11. **B 站数据**：索引筛选已按官方 condition 接口接通（年份用 `[YYYY,YYYY+1)`）；详情页已接 `getSeason`；后续可补 B 站关键词搜索（需要 WBI 签名）。
 12. **二期 Toy**：先写最小 Toy 验证 `fetch`/XHR 是否被平台允许，再决定架构，不要先写后端。
@@ -285,13 +285,13 @@ test/
 - **密码安全**：不保存密码，只保存 cookie；cookie 通过 `flutter_secure_storage` 存储。退出登录会清除 cookie/token。
 - **网页结构依赖**：收藏页解析依赖 `#browserItemList`、`starsN` 等选择器，Bangumi 改版需要同步调整；已加解析单测。
 - **代理依赖**：本机访问 `bgm.tv/lain.bgm.tv` 必须走系统代理；关掉代理后登录、API、Bangumi 封面都会失败（B 站仍可直连）。
-- **OAuth 旧代码**：`BangumiAuth`/桌面回环仍在代码里，但主 UI 已不暴露；`flutter_web_auth_2`、`webview_flutter` 未使用，可清理。
+- **OAuth 旧代码**：`BangumiAuth`/桌面回环仍在代码里，但主 UI 已不暴露；`flutter_web_auth_2`、`webview_flutter` 依赖已移除。
 - Windows 构建依赖 junction 补丁（未开开发者模式）；`flutter clean`/`pub get` 后要重跑 `tool/windows_plugin_junctions.py`。
 - `flutter analyze` 还有 window_manager legacy 与 `sort_child_properties_last` 等 info，无 error/warning。
 - 导出预览只渲染第一个选中的模式；多模式导出在保存时才逐模式渲染，条目很多时耗时更长。
 - 自动预分档按评分均分到现有档位；有评分条目少于档位数时会留空档，这是预期行为。
 - 快速分拣只处理「未分级」条目；已分档的条目要用筛选/批量操作调整。
-- 数据洞察和「全部番剧」都按显示标题去重，不做 `bgm:id`/`bili:id` 级别的跨源合并；同名不同季可能被合并。
+- 数据洞察和「全部番剧」按明确的 Bangumi / B 站来源 ID 聚合；没有来源 ID 的手动条目按标准化标题标识。不同来源 ID 的同名作品（包括不同季、剧场版）不会自动合并，这是刻意采用的安全语义，以避免仅凭标题误合并；该视图聚合不改变各榜单独立存储条目的模型。
 - 「全部番剧」是视图层聚合，不改「每张谱自带条目」的存储模型；真正「收藏库 + 榜单视图」需要单独的数据层重构。
 - 全量备份不含密码和登录 cookie，恢复后需要重新登录 Bangumi/B 站。
 - 回收站目前不显示删除时间（表里已有 `deleted_at`，后续可展示）。

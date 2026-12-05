@@ -49,7 +49,14 @@ class UpdateInfo {
 }
 
 class UpdateService {
+  /// 测试可注入离线客户端，避免启动检查访问真实 GitHub。
+  UpdateService({http.Client? client}) : _injectedClient = client;
+
   static const String repo = 'StarryCognet/rankumi';
+
+  final http.Client? _injectedClient;
+
+  http.Client _createClient() => _injectedClient ?? SystemProxy.createClient();
 
   Future<UpdateInfo> check() async {
     // Atom feed 不消耗 GitHub API 的匿名配额，优先用它；失败再走 REST API。
@@ -63,7 +70,8 @@ class UpdateService {
   }
 
   Future<UpdateInfo> _checkFromApi() async {
-    final client = SystemProxy.createClient();
+    final ownsClient = _injectedClient == null;
+    final client = _createClient();
     try {
       final response = await client
           .get(
@@ -97,7 +105,7 @@ class UpdateService {
         current: package.version,
       );
     } finally {
-      client.close();
+      if (ownsClient) client.close();
     }
   }
 
@@ -128,9 +136,9 @@ class UpdateService {
       hasUpdate: isNewer(tag, current),
       releaseUrl: releaseUrl,
       notes: notes,
-      apkUrl: '$base/app-release.apk',
-      windowsZipUrl: '$base/rankumi-$tag-windows-x64.zip',
-      checksumsUrl: '$base/sha256sums.txt',
+      apkUrl: '$base/Rankumi-$tag-android.apk',
+      windowsZipUrl: '$base/Rankumi-$tag-windows-x64-portable.zip',
+      checksumsUrl: '$base/Rankumi-$tag-sha256sums.txt',
     );
   }
 
@@ -199,7 +207,7 @@ class UpdateService {
     }
     return _downloadVerified(
       url: url,
-      fileName: 'Rankumi-${_safeVersion(info.latest)}.apk',
+      fileName: 'Rankumi-${_safeVersion(info.latest)}-android.apk',
       checksumName: _assetName(url),
       expectedSize: info.apkSize,
       checksumsUrl: info.checksumsUrl,
@@ -220,7 +228,7 @@ class UpdateService {
     final dir = downloads ?? await getTemporaryDirectory();
     return _downloadVerified(
       url: url,
-      fileName: 'Rankumi-${_safeVersion(info.latest)}-windows-x64.zip',
+      fileName: 'Rankumi-${_safeVersion(info.latest)}-windows-x64-portable.zip',
       checksumName: _assetName(url),
       expectedSize: info.windowsZipSize,
       checksumsUrl: info.checksumsUrl,
@@ -340,7 +348,8 @@ class UpdateService {
   }
 
   Future<String> _fetchText(String url) async {
-    final client = SystemProxy.createClient();
+    final ownsClient = _injectedClient == null;
+    final client = _createClient();
     try {
       final response = await client
           .get(Uri.parse(url), headers: const {'User-Agent': kUserAgent})
@@ -350,7 +359,7 @@ class UpdateService {
       }
       return utf8.decode(response.bodyBytes, allowMalformed: true);
     } finally {
-      client.close();
+      if (ownsClient) client.close();
     }
   }
 

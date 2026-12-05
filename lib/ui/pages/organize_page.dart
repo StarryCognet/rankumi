@@ -16,6 +16,7 @@ import '../../data/models/tier.dart';
 import '../../state/board_controller.dart';
 import '../dialogs.dart';
 import '../glyphs.dart';
+import '../theme.dart';
 import '../widgets/item_sheet.dart';
 import '../widgets/poster_card.dart';
 
@@ -119,6 +120,14 @@ class _OrganizePageState extends State<OrganizePage> {
     });
   }
 
+  void _clearFilters() {
+    setState(() {
+      _filter = _FilterKind.all;
+      _tierFilterId = null;
+      _search.clear();
+    });
+  }
+
   // ------------------------------------------------------------ 选择
 
   void _toggle(String key) {
@@ -146,10 +155,7 @@ class _OrganizePageState extends State<OrganizePage> {
   Future<void> _bulkMove() async {
     final value = await showFloatingDialog<String>(
       context: context,
-      child: _TierPickerDialog(
-        tiers: _controller.board.tiers,
-        title: '移到哪个档位',
-      ),
+      child: _TierPickerDialog(tiers: _controller.board.tiers, title: '移到哪个档位'),
     );
     if (value == null) return;
     final tierId = value == _TierPickerDialog.unassigned ? null : value;
@@ -185,7 +191,8 @@ class _OrganizePageState extends State<OrganizePage> {
     final confirmed = await confirmDialog(
       context,
       title: '按评分自动预分档？',
-      message: '把有 Bangumi / B 站评分的条目按分数从高到低均分到现有档位，'
+      message:
+          '把有 Bangumi / B 站评分的条目按分数从高到低均分到现有档位，'
           '未评分的留在「未分级」。会覆盖当前分档，但可以撤销。',
       confirm: '开始预分档',
     );
@@ -276,6 +283,7 @@ class _OrganizePageState extends State<OrganizePage> {
             preferredSize: const Size.fromHeight(pageToolbarHeight),
             child: AppBar(
               leading: IconButton(
+                tooltip: '返回',
                 icon: const GlyphIcon(Glyphs.chevronBack),
                 onPressed: () => Navigator.of(context).pop(),
               ),
@@ -302,19 +310,30 @@ class _OrganizePageState extends State<OrganizePage> {
   }
 
   Widget _listBody(BuildContext context, Board board) {
-    final visible = _visible;
-    return ListView.builder(
-      padding: EdgeInsets.fromLTRB(
-        14,
-        context.contentTopPadding + 8,
-        14,
-        context.bottomInset + (_selected.isEmpty ? 24 : 92),
-      ),
-      itemCount: visible.length + 1,
-      itemBuilder: (context, index) {
-        if (index == 0) return _header(context, board, visible);
-        final item = visible[index - 1];
-        return _itemRow(context, item);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final visible = _visible;
+        return Center(
+          child: SizedBox(
+            width: constraints.maxWidth < 980 ? constraints.maxWidth : 980,
+            height: constraints.maxHeight,
+            child: ListView.builder(
+              padding: EdgeInsets.fromLTRB(
+                14,
+                context.contentTopPadding + 8,
+                14,
+                context.bottomInset + (_selected.isEmpty ? 24 : 92),
+              ),
+              itemCount: visible.length + (visible.isEmpty ? 2 : 1),
+              itemBuilder: (context, index) {
+                if (index == 0) return _header(context, board, visible);
+                if (visible.isEmpty) return _emptyResults();
+                final item = visible[index - 1];
+                return _itemRow(context, item);
+              },
+            ),
+          ),
+        );
       },
     );
   }
@@ -326,68 +345,82 @@ class _OrganizePageState extends State<OrganizePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SearchField(
-          controller: _search,
-          hintText: '搜索标题、别名或原名',
-        ),
+        SearchField(controller: _search, hintText: '搜索标题、别名或原名'),
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            Chip(
-              label: '全部 ${board.items.length}',
-              selected: _filter == _FilterKind.all,
-              onPressed: () => _setFilter(_FilterKind.all),
-            ),
-            Chip(
-              label: '未分级 $unassigned',
-              selected: _filter == _FilterKind.unassigned,
-              onPressed: () => _setFilter(_FilterKind.unassigned),
-            ),
-            Chip(
-              label: '未评分 $unrated',
-              selected: _filter == _FilterKind.unrated,
-              onPressed: () => _setFilter(_FilterKind.unrated),
-            ),
-            for (final tier in board.tiers)
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
               Chip(
-                label:
-                    '${tier.name} ${board.itemsInTier(tier.id).length}',
-                selected:
-                    _filter == _FilterKind.tier && _tierFilterId == tier.id,
-                onPressed: () => _setFilter(_FilterKind.tier, tierId: tier.id),
+                label: '全部 ${board.items.length}',
+                selected: _filter == _FilterKind.all,
+                onPressed: () => _setFilter(_FilterKind.all),
               ),
-          ],
+              const SizedBox(width: 6),
+              Chip(
+                label: '未分级 $unassigned',
+                selected: _filter == _FilterKind.unassigned,
+                onPressed: () => _setFilter(_FilterKind.unassigned),
+              ),
+              const SizedBox(width: 6),
+              Chip(
+                label: '未评分 $unrated',
+                selected: _filter == _FilterKind.unrated,
+                onPressed: () => _setFilter(_FilterKind.unrated),
+              ),
+              for (final tier in board.tiers) ...[
+                const SizedBox(width: 6),
+                Chip(
+                  label: '${tier.name} ${board.itemsInTier(tier.id).length}',
+                  selected:
+                      _filter == _FilterKind.tier && _tierFilterId == tier.id,
+                  onPressed: () =>
+                      _setFilter(_FilterKind.tier, tierId: tier.id),
+                ),
+              ],
+            ],
+          ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         Wrap(
           spacing: 8,
-          runSpacing: 8,
+          runSpacing: 6,
           children: [
             FilledButton.icon(
               onPressed: _startTriage,
               icon: const GlyphIcon(AppGlyphs.play, size: 16),
               label: const Text('快速分拣'),
             ),
-            TonalButton(
-              glyph: AppGlyphs.compare,
-              label: '自动预分档',
-              onPressed: _autoTier,
-            ),
-            TonalButton(
-              glyph: AppGlyphs.list,
-              label: '按评分排序',
-              onPressed: _autoRank,
-            ),
-            TonalButton(
-              glyph: AppGlyphs.star,
-              label: '填充收藏评分',
-              onPressed: _fillRates,
+            PopupAnchor(
+              placement: PopupPlacement.overAnchorStart,
+              targetBuilder: (open) => TonalButton(
+                glyph: Glyphs.more,
+                label: '更多工具',
+                onPressed: open,
+              ),
+              popupBuilder: (_) => PopupMenu(
+                items: [
+                  PopupMenuItem(
+                    label: '按评分自动预分档',
+                    glyph: AppGlyphs.compare,
+                    onPressed: _autoTier,
+                  ),
+                  PopupMenuItem(
+                    label: '按评分重排',
+                    glyph: AppGlyphs.list,
+                    onPressed: _autoRank,
+                  ),
+                  PopupMenuItem(
+                    label: '填充收藏评分',
+                    glyph: AppGlyphs.star,
+                    onPressed: _fillRates,
+                  ),
+                ],
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         Row(
           children: [
             Text(
@@ -412,15 +445,54 @@ class _OrganizePageState extends State<OrganizePage> {
               padding: const EdgeInsets.all(10),
               child: Text(
                 _notice!,
-                style: AppTextStyle.caption1.of(context).copyWith(
-                  color: scheme.primary,
-                ),
+                style: AppTextStyle.caption1
+                    .of(context)
+                    .copyWith(color: scheme.primary),
               ),
             ),
           ),
         ],
         const SizedBox(height: 6),
       ],
+    );
+  }
+
+  Widget _emptyResults() {
+    final hasFilters =
+        _filter != _FilterKind.all || _search.text.trim().isNotEmpty;
+    final scheme = context.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        RankumiSpace.md,
+        RankumiSpace.xl,
+        RankumiSpace.md,
+        RankumiSpace.xl,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            hasFilters ? '没有符合当前条件的条目' : '这张谱还没有条目',
+            textAlign: TextAlign.center,
+            style: AppTextStyle.subheadline.of(context, emphasized: true),
+          ),
+          const SizedBox(height: RankumiSpace.xs),
+          Text(
+            hasFilters ? '试试其他关键词或清除筛选条件。' : '返回谱内添加番剧后，就可以在这里整理。',
+            textAlign: TextAlign.center,
+            style: AppTextStyle.caption1
+                .of(context)
+                .copyWith(color: scheme.onSurfaceVariant),
+          ),
+          if (hasFilters) ...[
+            const SizedBox(height: RankumiSpace.md),
+            OutlinedButton(
+              onPressed: _clearFilters,
+              child: const Text('清除搜索和筛选'),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -440,11 +512,11 @@ class _OrganizePageState extends State<OrganizePage> {
       child: Surface(
         color: selected
             ? scheme.primary.withValues(alpha: 0.10)
-            : SurfaceLevel.card.colorOf(scheme),
-        shape: AppShape.md,
+            : scheme.surface,
+        shape: AppShape.sm,
         child: PressRegion(
           onTap: () => _toggle(item.ref.key),
-          shape: AppShape.md,
+          shape: AppShape.sm,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(6, 6, 10, 6),
             child: Row(
@@ -483,8 +555,7 @@ class _OrganizePageState extends State<OrganizePage> {
                 IconButton(
                   tooltip: '条目详情',
                   icon: const GlyphIcon(Glyphs.more, size: 19),
-                  onPressed: () =>
-                      showItemSheet(context, _controller, item),
+                  onPressed: () => showItemSheet(context, _controller, item),
                 ),
               ],
             ),
@@ -586,15 +657,11 @@ class _OrganizePageState extends State<OrganizePage> {
       bindings: {
         for (var i = 0; i < _controller.board.tiers.length && i < 9; i++)
           SingleActivator(
-            LogicalKeyboardKey(
-              LogicalKeyboardKey.digit1.keyId + i,
-            ),
-          ): () => _assignTriage(
-            item,
-            _controller.board.tiers[i].id,
-          ),
-        const SingleActivator(LogicalKeyboardKey.space):
-            () => _skipTriage(item),
+            LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + i),
+          ): () =>
+              _assignTriage(item, _controller.board.tiers[i].id),
+        const SingleActivator(LogicalKeyboardKey.space): () =>
+            _skipTriage(item),
         const SingleActivator(LogicalKeyboardKey.escape): _endTriage,
       },
       child: Focus(
@@ -650,13 +717,9 @@ class _OrganizePageState extends State<OrganizePage> {
               children: [
                 for (var i = 0; i < _controller.board.tiers.length; i++)
                   FilledButton(
-                    onPressed: () => _assignTriage(
-                      item,
-                      _controller.board.tiers[i].id,
-                    ),
-                    child: Text(
-                      '${i + 1}. ${_controller.board.tiers[i].name}',
-                    ),
+                    onPressed: () =>
+                        _assignTriage(item, _controller.board.tiers[i].id),
+                    child: Text('${i + 1}. ${_controller.board.tiers[i].name}'),
                   ),
               ],
             ),

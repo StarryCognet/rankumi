@@ -1,17 +1,14 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/constants.dart';
-import '../../core/cover_url.dart';
 import '../../core/debouncer.dart';
-import '../../data/cover_cache.dart';
 import '../../data/models/anime_ref.dart';
 import '../../data/models/board.dart';
 import '../../state/app_state.dart';
 import '../glyphs.dart';
+import '../widgets/cover_image.dart';
 import '../widgets/poster_card.dart';
 import 'editor_page.dart';
 
@@ -193,9 +190,7 @@ class _AllItemsPageState extends State<AllItemsPage> {
                 DecorationListItem(
                   leading: const GlyphIcon(AppGlyphs.list),
                   title: Text(board.title),
-                  subtitle: Text(
-                    '${board.mode.label} ${board.items.length} 部',
-                  ),
+                  subtitle: Text('${board.mode.label} ${board.items.length} 部'),
                   onPressed: () {
                     Navigator.of(context).pop();
                     BaseNavigator.push<void>(context, EditorPage(board: board));
@@ -258,11 +253,7 @@ class _EntryRow extends StatelessWidget {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(7),
-                child: SizedBox(
-                  width: 40,
-                  height: 56,
-                  child: _Thumb(ref: ref),
-                ),
+                child: SizedBox(width: 40, height: 56, child: _Thumb(ref: ref)),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -310,21 +301,10 @@ class _Thumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final url = ref.coverUrl;
-    if (url == null || url.isEmpty) {
-      return CoverPlaceholder(title: ref.displayTitle);
+    final placeholder = CoverPlaceholder(title: ref.displayTitle);
+    if (!ref.hasLocalCover && (ref.coverUrl == null || ref.coverUrl!.isEmpty)) {
+      return placeholder;
     }
-    return CachedNetworkImage(
-      cacheManager: rankumiCacheManager,
-      imageUrl: coverUrlForWidth(url, 120),
-      fit: BoxFit.cover,
-      memCacheWidth: 120,
-      httpHeaders: const {
-        'User-Agent': kUserAgent,
-        'Referer': kBilibiliReferer,
-      },
-      placeholder: (_, _) => CoverPlaceholder(title: ref.displayTitle),
-      errorWidget: (_, _, _) => CoverPlaceholder(title: ref.displayTitle),
-    );
+    return CoverImage(ref: ref, cacheWidth: 120, placeholder: placeholder);
   }
 }

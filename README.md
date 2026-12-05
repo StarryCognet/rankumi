@@ -13,6 +13,7 @@ Windows + Android，同一套 Flutter 代码。
 本地版功能闭环，界面已整体换成 [`prism_ui`](https://github.com/chen08209/prism_ui) 的 iOS 风格：
 
 - 响应式导航：宽屏（≥920px）左侧栏，700–919px 图标侧栏，窄屏底部悬浮 Dock（我的谱 / 发现 / 我的）；桌面窗口最小宽度 600px。
+- **上传本地照片**：把任意本地图片作为一条「自定义条目」加进谱里，和番剧无关也能分级、评分、对决与导出；照片复制进应用数据目录，原文件移动/删除不影响，随全量备份一起打包换机恢复。照片会用于所有视图封面和导出 PNG；设置 → 数据与备份可清理未使用的照片。
 - 首页内容优先：第一屏先出现「我的谱」和继续编辑，新手引导移到谱列表之后；谱卡带封面拼贴，宽屏 2–3 列。下方还有「今日新番」和「Bangumi 高分」两条横滑封面。
 - 番剧详情：评分分布、简介、信息、关联条目、章节、角色、制作人员、短评；从谱内条目打开可直接改谱内评分，个人令牌登录后可直接改 Bangumi 收藏状态和评分。
 - 首页「今日新番」：从 Bangumi 日历取当天动画，按评分倒序横滑，点封面进入条目详情；接口失败时整块隐藏。
@@ -21,7 +22,7 @@ Windows + Android，同一套 Flutter 代码。
 - 分级视图「多选」：点卡片多选后，底部一键把一批番移到指定档位，支持全选 / 全选未分级。
 - 修复选番/追番列表选中条目后跳回顶部：底部「已选」栏出现时不再重建整个列表。
 - 选番页登录/用户名就绪后自动加载；Bangumi 状态改为下拉，B 站搜索/筛选/排序/刷新收成两行。
-- 全局搜索：`Ctrl/⌘ + K` 或标题栏搜索，同时搜谱名和番名；「全部番剧」聚合页按标题去重，显示每部番分别在哪些谱里。
+- 全局搜索：`Ctrl/⌘ + K` 或标题栏搜索，同时搜谱名和番名；「全部番剧」聚合页按明确的 Bangumi / B 站来源 ID 去重，显示每部番分别在哪些谱里。不同 ID 的同名作品（如不同季或剧场版）不会按标题自动合并，这是避免误合并的有意安全语义；无来源 ID 的手动条目才按标准化标题标识。
 - 设置页改名「我的」，拆成入口页 + 账号 / 外观 / 网络 / 数据 / 关于二级页，新增「我的内容」快捷入口（全部番剧 / 数据洞察 / 回收站）。
 - 标题栏品牌位换成新的番卡图标；页面栏自带底色，内容滚到下面时标题不再被压住。
 - 主题系统：6 套配色 × 4 种风格 × 浅色/深色/跟随系统，全部持久化。
@@ -56,8 +57,7 @@ Windows + Android，同一套 Flutter 代码。
 - `flutter test`：66/66 通过。
 - Windows / Android debug 构建见下方命令。
 
-> **许可证提醒**：`prism_ui` 是 **GPL-3.0**。代码已 vendor 到 `third_party/prism_ui`（仅补了一个 Flutter 3.47 的 import）。
-> 对外分发本项目时，整体需要遵守 GPL-3.0。
+> **许可证提醒**：本项目按 **GPL-3.0** 授权，许可证正文见 [`LICENSE`](LICENSE)。`prism_ui` 同为 GPL-3.0，代码已 vendor 到 `third_party/prism_ui`（仅补了一个 Flutter 3.47 的 import）。对外分发本项目时，整体需要遵守 GPL-3.0。
 
 **进度、架构约束、接口说明、构建坑和下一步顺序都在 [`HANDOFF.md`](HANDOFF.md)。**
 
@@ -75,6 +75,8 @@ flutter build apk --debug
 ```
 
 Windows 构建有两种方式：开启系统“开发者模式”，或运行 `python tool/windows_plugin_junctions.py` 用目录联接补齐插件链接（无需管理员权限）。
+
+Android 构建如遇 `Could not close incremental caches`（Kotlin 1 在 Windows 上的缓存句柄问题），`android/gradle.properties` 已设 `kotlin.incremental=false`；若仍失败，清掉 `build/*/kotlin` 并 `./gradlew --stop` 后重试。
 
 ## 目录
 
@@ -111,16 +113,56 @@ VS Code 打开仓库后选 **Rankumi (Windows · 热重载)** 或 **Rankumi (And
 
 限制：改原生代码、`pubspec.yaml` 或新增插件后，需要停止、`flutter pub get` 再重新 `flutter run`；release 构建不支持热重载。
 
+## 视觉捕获测试
+
+此测试默认把截图写入系统临时目录下新建的唯一目录，不会覆盖旧截图；需显式运行：
+
+```bash
+flutter test tool/design_capture_test.dart
+```
+
+可通过 `RANKUMI_CAPTURE_OUTPUT_DIR` 指定输出目录，通过 `RANKUMI_CAPTURE_FONT_PATH` 指定字体文件（中文截图建议使用支持中文的字体）。目标文件若已存在，测试会拒绝覆盖。
+
+PowerShell 示例：
+
+```powershell
+$env:RANKUMI_CAPTURE_OUTPUT_DIR = "$env:TEMP\rankumi-captures"
+$env:RANKUMI_CAPTURE_FONT_PATH = "C:\Windows\Fonts\simhei.ttf"
+flutter test tool/design_capture_test.dart
+```
+
 ## 发布
 
 **开发迭代期间不自动发版**：改完先热重载确认，等你确认整批改动满意后再统一发版。
 
 发版时（Windows x64 zip + Android release APK）：
 
+Android Release **不会使用 debug 签名**。发布前必须配置同一份、可长期保管的正式 keystore；本项目不会生成密钥。推荐在 `android/key.properties`（已加入 `.gitignore`）中填写：
+
+```properties
+storeFile=upload-keystore.jks
+storePassword=<keystore-password>
+keyAlias=<key-alias>
+keyPassword=<key-password>
+```
+
+`storeFile` 相对 `android/` 目录解析。也可不用属性文件，改用环境变量 `RANKUMI_ANDROID_STORE_FILE`、`RANKUMI_ANDROID_STORE_PASSWORD`、`RANKUMI_ANDROID_KEY_ALIAS`、`RANKUMI_ANDROID_KEY_PASSWORD`；同名环境变量优先于属性文件。签名材料和密码必须由维护者安全提供、备份，不能提交到仓库；后续版本需继续使用相同签名身份。缺少任一字段时，Release APK 构建会明确失败，不会生成未签名或 debug 签名 APK。
+
 ```bash
 # 先把 pubspec.yaml 的 version 改成新版本，例如 0.2.0+2
+# 确认上方签名材料已配置，然后执行：
 bash tool/publish_release.sh
 ```
 
-脚本会构建两端、打包 `rankumi-vX.Y.Z-windows-x64.zip`、上传 `app-release.apk`；
-同名 Release 已存在时会覆盖上传资产。
+脚本会跑静态分析和测试，构建两端，生成并上传统一命名的资产：
+
+| 资产 | 说明 |
+|---|---|
+| `Rankumi-vX.Y.Z-windows-x64-setup.exe` | Windows 安装程序（Inno Setup，含开始菜单/桌面快捷方式与卸载） |
+| `Rankumi-vX.Y.Z-windows-x64-portable.zip` | Windows 便携版，解压即用 |
+| `Rankumi-vX.Y.Z-android.apk` | Android 安装包 |
+| `Rankumi-vX.Y.Z-sha256sums.txt` | 上述文件的 SHA-256 校验 |
+
+同名 Release 已存在时会覆盖上传资产。脚本还会额外上传旧命名别名（`app-release.apk`、`rankumi-vX.Y.Z-windows-x64.zip`、`sha256sums.txt`），让 v0.6.1 及更早版本的应用内更新仍能下载升级。
+
+生成 Windows 安装程序需要 [Inno Setup 6](https://jrsoftware.org/isinfo.php)：默认查找 `E:/tools/InnoSetup6/ISCC.exe`，也可用环境变量 `ISCC` 指定路径。找不到时脚本会明确失败，不会漏发安装包。

@@ -1,25 +1,18 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
-import '../../core/constants.dart';
-import '../../core/cover_url.dart';
-import '../../data/cover_cache.dart';
 import '../../data/models/anime_ref.dart';
 import '../../data/models/board.dart';
 import '../../state/board_controller.dart';
 import '../theme.dart';
+import '../widgets/cover_image.dart';
 import '../widgets/item_sheet.dart';
 import '../widgets/poster_card.dart';
 
 /// 数字榜：一条 1→N 的有序列表，拖动即换名次。
 class RankView extends StatelessWidget {
-  const RankView({
-    super.key,
-    required this.controller,
-    this.coverScale = 1.0,
-  });
+  const RankView({super.key, required this.controller, this.coverScale = 1.0});
 
   final BoardController controller;
 
@@ -141,6 +134,8 @@ class _Thumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final placeholder = CoverPlaceholder(title: ref.displayTitle);
+    final hasLocal = ref.hasLocalCover;
     final url = ref.coverUrl;
     final width = 40 * scale;
     final height = 56 * scale;
@@ -150,21 +145,12 @@ class _Thumb extends StatelessWidget {
       child: SizedBox(
         width: width,
         height: height,
-        child: url == null || url.isEmpty
-            ? CoverPlaceholder(title: ref.displayTitle)
-            : CachedNetworkImage(
-                cacheManager: rankumiCacheManager,
-                imageUrl: coverUrlForWidth(url, cacheWidth),
-                fit: BoxFit.cover,
-                memCacheWidth: cacheWidth,
-                httpHeaders: const {
-                  'User-Agent': kUserAgent,
-                  'Referer': kBilibiliReferer,
-                },
-                placeholder: (_, _) =>
-                    CoverPlaceholder(title: ref.displayTitle),
-                errorWidget: (_, _, _) =>
-                    CoverPlaceholder(title: ref.displayTitle),
+        child: !hasLocal && (url == null || url.isEmpty)
+            ? placeholder
+            : CoverImage(
+                ref: ref,
+                cacheWidth: cacheWidth,
+                placeholder: placeholder,
               ),
       ),
     );

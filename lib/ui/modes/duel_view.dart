@@ -1,19 +1,16 @@
 import 'dart:math' as math;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
-import '../../core/constants.dart';
-import '../../core/cover_url.dart';
-import '../../data/cover_cache.dart';
 import '../../data/models/anime_ref.dart';
 import '../../data/models/board.dart';
 import '../../state/board_controller.dart';
 import '../breakpoints.dart';
 import '../dialogs.dart';
 import '../glyphs.dart';
+import '../widgets/cover_image.dart';
 import '../widgets/poster_card.dart';
 
 /// 两两对决：二分插入排出全序，结果写回 items 顺序。
@@ -92,7 +89,6 @@ class _DuelIdle extends StatelessWidget {
                     children: [
                       _StatPill(text: '$count 部待排'),
                       if (enough) _StatPill(text: '预计 $estimate 次选择'),
-                      
                     ],
                   ),
                   const SizedBox(height: 20),
@@ -401,22 +397,14 @@ class _DuelCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final url = ref.coverUrl;
-    if (url == null || url.isEmpty) {
-      return CoverPlaceholder(title: ref.displayTitle);
+    final placeholder = CoverPlaceholder(title: ref.displayTitle);
+    if (!ref.hasLocalCover && (ref.coverUrl == null || ref.coverUrl!.isEmpty)) {
+      return placeholder;
     }
-    final cacheWidth = coverMemCacheWidth(context, 320);
-    return CachedNetworkImage(
-      cacheManager: rankumiCacheManager,
-      imageUrl: coverUrlForWidth(url, cacheWidth),
-      fit: BoxFit.cover,
-      memCacheWidth: cacheWidth,
-      httpHeaders: const {
-        'User-Agent': kUserAgent,
-        'Referer': kBilibiliReferer,
-      },
-      placeholder: (_, _) => CoverPlaceholder(title: ref.displayTitle),
-      errorWidget: (_, _, _) => CoverPlaceholder(title: ref.displayTitle),
+    return CoverImage(
+      ref: ref,
+      cacheWidth: coverMemCacheWidth(context, 320),
+      placeholder: placeholder,
     );
   }
 }

@@ -12,6 +12,7 @@ class AnimeRef {
     required this.title,
     this.titleCn,
     this.coverUrl,
+    this.localCover,
     this.bangumiScore,
     this.bilibiliScore,
     this.collectionRate,
@@ -29,6 +30,10 @@ class AnimeRef {
   final String title;
   final String? titleCn;
   final String? coverUrl;
+
+  /// 用户上传的本地照片，存相对应用数据目录的路径。
+  /// 用相对路径而不是绝对路径，换机恢复备份后仍然有效。
+  final String? localCover;
   final double? bangumiScore;
   final double? bilibiliScore;
 
@@ -38,9 +43,12 @@ class AnimeRef {
   final String? date;
   final String? url;
 
-  /// bangumi / bilibili / manual
+  /// bangumi / bilibili / manual / local
   final String source;
   final List<String> aliases;
+
+  /// 是否有用户上传的本地照片封面。
+  bool get hasLocalCover => localCover != null && localCover!.isNotEmpty;
 
   String get displayTitle {
     final cn = titleCn?.trim();
@@ -49,11 +57,14 @@ class AnimeRef {
   }
 
   /// 优先使用来源的唯一 ID；无 ID 的手动条目才使用标题去重。
+  /// 本地照片条目按自身 key 去重，避免两张同名照片被合并。
   List<String> get dedupeKeys => [
     if (bangumiId != null) 'bgm:$bangumiId',
     if (bilibiliSeasonId != null) 'bili:$bilibiliSeasonId',
     if (bangumiId == null && bilibiliSeasonId == null)
-      'manual:${displayTitle.trim().toLowerCase()}',
+      hasLocalCover
+          ? 'local:$key'
+          : 'manual:${displayTitle.trim().toLowerCase()}',
   ];
 
   String get subtitle {
@@ -68,6 +79,7 @@ class AnimeRef {
     String? title,
     String? titleCn,
     String? coverUrl,
+    String? localCover,
     double? bangumiScore,
     double? bilibiliScore,
     int? collectionRate,
@@ -83,6 +95,7 @@ class AnimeRef {
       title: title ?? this.title,
       titleCn: titleCn ?? this.titleCn,
       coverUrl: coverUrl ?? this.coverUrl,
+      localCover: localCover ?? this.localCover,
       bangumiScore: bangumiScore ?? this.bangumiScore,
       bilibiliScore: bilibiliScore ?? this.bilibiliScore,
       collectionRate: collectionRate ?? this.collectionRate,
@@ -101,6 +114,7 @@ class AnimeRef {
     'title': title,
     if (titleCn != null) 'titleCn': titleCn,
     if (coverUrl != null) 'coverUrl': coverUrl,
+    if (localCover != null) 'localCover': localCover,
     if (bangumiScore != null) 'bangumiScore': bangumiScore,
     if (bilibiliScore != null) 'bilibiliScore': bilibiliScore,
     if (collectionRate != null) 'collectionRate': collectionRate,
@@ -119,6 +133,7 @@ class AnimeRef {
       title: json['title'] as String? ?? '未知条目',
       titleCn: json['titleCn'] as String?,
       coverUrl: json['coverUrl'] as String?,
+      localCover: json['localCover'] as String?,
       bangumiScore: (json['bangumiScore'] as num?)?.toDouble(),
       bilibiliScore: (json['bilibiliScore'] as num?)?.toDouble(),
       collectionRate: (json['collectionRate'] as num?)?.toInt(),

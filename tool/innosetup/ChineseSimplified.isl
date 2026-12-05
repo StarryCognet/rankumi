@@ -1,0 +1,63 @@
+; Rankumi 安装程序简体中文（精简覆盖，其余回退英文默认）。
+; Inno Setup 会以 Default.isl 为底，只覆盖这里定义的消息。
+[LangOptions]
+LanguageName=简体中文
+LanguageID=$0804
+LanguageCodePage=936
+DialogFontName=Microsoft YaHei UI
+DialogFontSize=9
+WelcomeFontName=Microsoft YaHei UI
+WelcomeFontSize=12
+TitleFontName=Microsoft YaHei UI
+TitleFontSize=12
+
+[Messages]
+SetupWindowTitle=安装 - %1
+UninstallAppFullTitle=卸载 %1
+WelcomeLabel1=欢迎安装 [name]
+WelcomeLabel2=即将安装 [name/ver] 到你的电脑。%n%n继续前建议关闭其他正在运行的程序。
+WizardNext=下一步(&N) >
+WizardBack=< 上一步(&B)
+WizardCancel=取消
+WizardClose=关闭(&C)
+WizardFinish=完成(&F)
+ButtonInstall=安装(&I)
+ButtonBrowse=浏览(&B)...
+ButtonOK=确定
+ButtonCancel=取消
+ButtonYes=是(&Y)
+ButtonNo=否(&N)
+ExitSetupTitle=退出安装
+ExitSetupMessage=安装尚未完成，确定退出吗？%n%n以后可以重新运行安装程序继续。
+SelectDirLabel3=安装程序会把 [name] 安装到下面的文件夹。
+SelectDirBrowseLabel=点击“下一步”继续；要选择其他文件夹，点击“浏览”。
+DiskSpaceMBLabel=至少需要 [mb] MB 磁盘空间。
+SelectTasksLabel2=请选择安装程序要执行的附加任务，然后点击“下一步”：
+SelectTasksDesc=选择附加任务
+SelectGroupDesc=选择开始菜单文件夹
+ReadyLabel1=安装程序已准备好安装 [name]。
+ReadyLabel2a=点击“安装”开始安装，或点击“上一步”检查设置。
+ReadyLabel2b=点击“安装”开始安装。
+PreparingDesc=安装程序正在准备安装 [name]，请稍候。
+InstallingLabel=正在安装 [name]，请稍候...
+FinishedHeadingLabel=[name] 安装完成
+FinishedLabelNoIcons=已完成 [name] 的安装。
+FinishedLabel=已完成 [name] 的安装，可以从开始菜单或桌面快捷方式启动。
+ClickFinish=点击“完成”退出安装程序。
+RunEntryExec=运行 %1
+RunEntryShellExec=运行 %1
+ConfirmUninstall=确定要完全卸载 %1 及其所有组件吗？
+UninstalledAll=%1 已成功卸载。
+UninstalledMost=%1 卸载完成。%n%n部分文件需要手动删除。
+UninstalledAndNeedsRestart=要完成 %1 的卸载，需要重启电脑。%n%n现在重启吗？
+UninstallStatusLabel=正在从电脑中删除 %1，请稍候...
+UninstallingLabel=正在卸载 %1，请稍候...
+ErrorOpeningFile=无法打开文件：%1
+ErrorCreatingDir=安装程序无法创建文件夹“%1”。请确认是否有足够权限。
+ErrorTooManyFilesInDir=无法复制文件到“%1”，因为该文件夹中的文件过多。
+SetupAppRunningError=安装程序检测到 %1 正在运行。请先关闭它再继续。
+UninstallAppRunningError=卸载程序检测到 %1 正在运行。请先关闭它再继续。
+CreateAppDir=安装到磁盘
+CreateAppDirDesc=%1 将安装到以下文件夹。
+AdminPrivilegesRequired=安装 [name] 需要管理员权限。
+NoRadio=不创建开始菜单文件夹(&D)

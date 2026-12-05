@@ -1,0 +1,15 @@
+# Rankumi Android 正式签名配置模板。
+#
+# 用法：
+#   1. 把这份文件复制为 android/key.properties（已被 .gitignore 忽略，不会提交）
+#   2. 把正式 keystore（.jks/.keystore）放到 android/ 目录下
+#   3. 填好下面四项，数值对应你的 keystore
+#
+# storeFile 相对 android/ 目录解析，例如 upload-keystore.jks。
+# 也可以用环境变量 RANKUMI_ANDROID_STORE_FILE / _STORE_PASSWORD / _KEY_ALIAS / _KEY_PASSWORD。
+# 缺少任意一项时，Release 构建会直接失败，不会生成 debug 签名的包。
+
+storeFile=upload-keystore.jks
+storePassword=
+keyAlias=
+keyPassword=

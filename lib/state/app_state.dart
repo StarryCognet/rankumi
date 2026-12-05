@@ -10,6 +10,7 @@ import '../core/errors.dart';
 import '../core/system_proxy.dart';
 import '../data/app_database.dart';
 import '../data/cover_cache.dart';
+import '../data/local_photo_store.dart';
 import '../data/models/board.dart';
 import '../data/models/tier.dart';
 import '../data/repositories/board_repository.dart';
@@ -35,8 +36,10 @@ class AppState extends ChangeNotifier {
     required this.webSession,
     BilibiliWebSession? biliSession,
     UpdateService? updateService,
+    LocalPhotoStore? localPhotos,
   }) : biliSession = biliSession ?? BilibiliWebSession(),
-       updateService = updateService ?? UpdateService();
+       updateService = updateService ?? UpdateService(),
+       localPhotos = localPhotos ?? LocalPhotoStore.instance;
 
   final AppDatabase db;
   final BoardRepository boardsRepo;
@@ -48,6 +51,9 @@ class AppState extends ChangeNotifier {
   final BangumiWebSession webSession;
   final BilibiliWebSession biliSession;
   final UpdateService updateService;
+
+  /// 用户上传的本地照片（自定义图片条目）。
+  final LocalPhotoStore localPhotos;
 
   List<Board> boards = [];
   List<Board> trashedBoards = [];
@@ -69,8 +75,31 @@ class AppState extends ChangeNotifier {
   String? updateError;
   bool initialized = false;
   bool refreshingSession = false;
+  final List<Future<bool> Function()> _windowCloseFlushers = [];
 
   bool get isLoggedIn => webSession.isLoggedIn || bangumi.hasToken;
+
+  /// 编辑器注册保存回调，桌面关窗时先等待当前编辑谱落库。
+  void registerWindowCloseFlusher(Future<bool> Function() flush) {
+    _windowCloseFlushers.remove(flush);
+    _windowCloseFlushers.add(flush);
+  }
+
+  void unregisterWindowCloseFlusher(Future<bool> Function() flush) {
+    _windowCloseFlushers.remove(flush);
+  }
+
+  Future<bool> flushBeforeWindowClose() async {
+    for (final flush in _windowCloseFlushers.reversed.toList()) {
+      try {
+        if (!await flush()) return false;
+      } catch (error) {
+        debugPrint('关窗前保存失败: $error');
+        return false;
+      }
+    }
+    return true;
+  }
 
   bool get isBiliLoggedIn => biliSession.isLoggedIn;
 
@@ -109,9 +138,9 @@ class AppState extends ChangeNotifier {
         await settings.get(SettingsRepository.performanceMode) == 'true';
     coverScale =
         (double.tryParse(
-              await settings.get(SettingsRepository.coverScale) ?? '',
-            ) ??
-            1.0)
+                  await settings.get(SettingsRepository.coverScale) ?? '',
+                ) ??
+                1.0)
             .clamp(0.6, 1.6)
             .toDouble();
     _applyImageCacheLimits();
@@ -205,24 +234,30 @@ class AppState extends ChangeNotifier {
   Future<void> _verifyBiliSession() async {
     if (!biliSession.isLoggedIn) return;
     final ok = await biliSession.verify();
-    if (ok != true) return;
-    final uid = biliSession.uid;
-    if (uid != null) {
-      await secure.saveBiliSession(
-        biliSession.cookieSnapshot,
-        uid,
-        biliSession.username ?? '',
-      );
+    if (ok == false) {
+      await secure.clearBiliSession();
+      biliSession.clear();
       notifyListeners();
+      return;
+    }
+    // 网络/解析错误时无法判断登录态，保留原 cookie 供下次重试。
+    if (ok == true) {
+      final uid = biliSession.uid;
+      if (uid != null) {
+        await secure.saveBiliSession(
+          biliSession.cookieSnapshot,
+          uid,
+          biliSession.username ?? '',
+        );
+        notifyListeners();
+      }
     }
   }
 
   Future<void> completeBiliLogin() async {
     final ok = await biliSession.verify();
     if (ok != true) {
-      throw AuthException(
-        ok == null ? '网络异常，请重新验证 B 站登录' : 'B 站登录状态无效，请重新扫码。',
-      );
+      throw AuthException(ok == null ? '网络异常，请重新验证 B 站登录' : 'B 站登录状态无效，请重新扫码。');
     }
     final uid = biliSession.uid;
     if (uid == null) throw AuthException('B 站没有返回 UID。');
@@ -274,8 +309,9 @@ class AppState extends ChangeNotifier {
         clientSecret: clientSecret,
       );
       bangumi.setToken(bundle.accessToken);
-    } on AuthException {
-      // 刷新失败不致命：保留旧 token，等 401 时再提示重新登录。
+    } catch (error) {
+      // 网络、超时或无效 JSON 都不能阻断启动；保留旧 token，等后续请求决定是否重登。
+      debugPrint('Bangumi OAuth 启动刷新失败，保留旧令牌: $error');
     } finally {
       refreshingSession = false;
       notifyListeners();
@@ -297,8 +333,12 @@ class AppState extends ChangeNotifier {
   /// 从 JSON 导入一张谱。
   /// 同 id 已存在时不覆盖，而是生成新 id、标题加「（导入）」，返回实际导入的谱。
   Future<Board> addBoardFromJson(Map<String, dynamic> json) async {
-    final parsed = Board.fromJson(json);
-    final conflict = boards.any((b) => b.id == parsed.id);
+    final parsed = _parseImportedBoard(json);
+    final existingIds = {
+      ...boards.map((board) => board.id),
+      ...trashedBoards.map((board) => board.id),
+    };
+    final conflict = existingIds.contains(parsed.id);
     final board = conflict
         ? Board.fromJson({
             ...json,
@@ -308,8 +348,8 @@ class AppState extends ChangeNotifier {
                 : '${parsed.title}（导入）',
           })
         : parsed;
-    await boardsRepo.save(board);
-    boards.removeWhere((b) => b.id == board.id);
+    board.updatedAt = DateTime.now().millisecondsSinceEpoch;
+    await db.insertBoard(board.toJson());
     boards.insert(0, board);
     boards.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     notifyListeners();
@@ -351,11 +391,20 @@ class AppState extends ChangeNotifier {
   Future<void> restoreBoard(String id) async {
     final index = trashedBoards.indexWhere((board) => board.id == id);
     if (index < 0) return;
-    final board = trashedBoards[index];
-    await db.restoreBoardFromTrash(board.toJson());
+    final trashed = trashedBoards[index];
+    final conflictsWithActive = boards.any((board) => board.id == id);
+    final restored = conflictsWithActive
+        ? Board.fromJson({
+            ...trashed.toJson(),
+            'id': null,
+            'title': trashed.title.trim().isEmpty
+                ? '恢复的谱'
+                : '${trashed.title}（恢复）',
+          })
+        : trashed;
+    await db.restoreBoardFromTrash(restored.toJson(), trashId: id);
     trashedBoards.removeAt(index);
-    boards.removeWhere((value) => value.id == id);
-    boards.insert(0, board);
+    boards.insert(0, restored);
     boards.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     notifyListeners();
   }
@@ -372,8 +421,35 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 全量备份：所有谱 + 非敏感设置，便于换机和灾难恢复。
-  String exportBackup() {
+  /// 删除没有被任何谱（含回收站）引用的本地照片，返回删除数量。
+  /// 不做自动清理：撤销或从回收站恢复后封面仍要可用。
+  Future<int> pruneUnusedLocalPhotos() async {
+    final referenced = _referencedLocalCovers();
+    final all = await localPhotos.listNames();
+    var removed = 0;
+    for (final name in all) {
+      if (referenced.contains(name)) continue;
+      await localPhotos.delete(name);
+      removed++;
+    }
+    return removed;
+  }
+
+  /// 本地照片占用情况，供设置页展示。
+  Future<({int count, int bytes})> localPhotoUsage() async {
+    final names = await localPhotos.listNames();
+    var bytes = 0;
+    for (final name in names) {
+      final data = await localPhotos.read(name);
+      bytes += data?.length ?? 0;
+    }
+    return (count: names.length, bytes: bytes);
+  }
+
+  /// 全量备份：所有谱 + 非敏感设置 + 本地照片，便于换机和灾难恢复。
+  /// 照片以 base64 内嵌，保证单个备份文件就是完整数据。
+  Future<String> exportBackup() async {
+    final photos = await localPhotos.encodeAll(_referencedLocalCovers());
     return const JsonEncoder.withIndent('  ').convert({
       'format': 'rankumi-backup',
       'version': 1,
@@ -387,7 +463,20 @@ class AppState extends ChangeNotifier {
         'proxyRules': proxyRules,
         'coverScale': coverScale,
       },
+      if (photos.isNotEmpty) 'localImages': photos,
     });
+  }
+
+  /// 当前所有谱（含回收站）引用到的本地照片文件名。
+  Set<String> _referencedLocalCovers() {
+    final result = <String>{};
+    for (final board in [...boards, ...trashedBoards]) {
+      for (final item in board.items) {
+        final name = item.ref.localCover;
+        if (name != null && name.isNotEmpty) result.add(name);
+      }
+    }
+    return result;
   }
 
   /// 导入备份。兼容单张谱的 JSON 和全量备份；同 id 的谱会生成新 id。
@@ -397,64 +486,193 @@ class AppState extends ChangeNotifier {
       throw const FormatException('不是有效的番谱备份文件');
     }
     if (decoded['format'] == 'rankumi-backup') {
+      if (decoded['version'] != 1) {
+        throw const FormatException('不支持此版本的番谱备份');
+      }
       final list = decoded['boards'];
       if (list is! List) throw const FormatException('备份里没有 boards 列表');
+
+      // 先完整解析并验证，再进入事务。任意一张谱或设置无效都不落库。
+      final importedSettings = _validateBackupSettings(decoded['settings']);
       final importedBoards = <Board>[];
-      final existingIds = {for (final board in boards) board.id};
-      for (final raw in list) {
-        if (raw is! Map<String, dynamic>) {
+      final existingIds = {
+        ...boards.map((board) => board.id),
+        ...trashedBoards.map((board) => board.id),
+      };
+      for (final rawBoard in list) {
+        if (rawBoard is! Map<String, dynamic>) {
           throw const FormatException('备份中存在无效榜单');
         }
-        final parsed = Board.fromJson(raw);
-        final itemKeys = <String>{};
-        final tierIds = {for (final tier in parsed.tiers) tier.id};
-        if (tierIds.length != parsed.tiers.length) {
-          throw const FormatException('备份中存在重复档位 ID');
-        }
-        for (final item in parsed.items) {
-          if (!itemKeys.add(item.ref.key) ||
-              (item.tierId != null && !tierIds.contains(item.tierId)) ||
-              item.effectiveRate < 0 || item.effectiveRate > 10) {
-            throw const FormatException('备份中存在重复条目或非法评分/档位');
-          }
-        }
+        final parsed = _parseImportedBoard(rawBoard);
         final board = existingIds.contains(parsed.id)
             ? Board.fromJson({
-                ...raw,
+                ...rawBoard,
                 'id': null,
                 'title': parsed.title.isEmpty ? '导入的谱' : '${parsed.title}（导入）',
               })
             : parsed;
-        existingIds.add(board.id);
+        if (!existingIds.add(board.id)) {
+          throw const FormatException('无法为导入的榜单分配唯一 ID');
+        }
         importedBoards.add(board);
       }
-      await db.upsertBoards([for (final board in importedBoards) board.toJson()]);
+
+      await db.importBackupData(
+        boards: [for (final board in importedBoards) board.toJson()],
+        settings: importedSettings,
+      );
+      // 照片先于界面恢复：谱落库后立即把封面写回，避免刷新时闪占位图。
+      final rawImages = decoded['localImages'];
+      if (rawImages is Map) {
+        await localPhotos.restoreAll({
+          for (final entry in rawImages.entries)
+            if (entry.key is String && entry.value is String)
+              entry.key as String: entry.value as String,
+        });
+      }
       boards.insertAll(0, importedBoards);
       boards.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      _applyImportedSettings(importedSettings);
       notifyListeners();
-      final imported = importedBoards.length;
-      final settingsMap = decoded['settings'];
-      if (settingsMap is Map) {
-        final mode = settingsMap['themeMode'];
-        final style = settingsMap['themeStyle'];
-        final seed = settingsMap['themeSeed'];
-        final name = settingsMap['username'];
-        final proxy = settingsMap['proxyRules'];
-        final cover = settingsMap['coverScale'];
-        if (mode is String && mode.isNotEmpty) await setThemeMode(mode);
-        if (style is String && style.isNotEmpty) await setThemeStyle(style);
-        if (seed is num) await setThemeSeed(seed.toInt());
-        if (name is String && name.isNotEmpty) await setUsername(name);
-        if (proxy is String) await setProxyRules(proxy);
-        if (cover is num) await setCoverScale(cover.toDouble());
-      }
-      return imported;
+      return importedBoards.length;
     }
     if (decoded['items'] is! List) {
       throw const FormatException('不是番谱导出的 JSON（缺少 items 列表）');
     }
     await addBoardFromJson(decoded);
     return 1;
+  }
+
+  Board _parseImportedBoard(Map<String, dynamic> json) {
+    if (json['items'] is! List) {
+      throw const FormatException('榜单缺少有效的 items 列表');
+    }
+    final board = Board.fromJson(json);
+    if (board.id.trim().isEmpty) {
+      throw const FormatException('榜单 ID 不能为空');
+    }
+    final tierIds = {for (final tier in board.tiers) tier.id};
+    if (tierIds.length != board.tiers.length) {
+      throw const FormatException('备份中存在重复档位 ID');
+    }
+    final itemKeys = <String>{};
+    final rawItems = json['items'] as List;
+    for (var index = 0; index < board.items.length; index++) {
+      final item = board.items[index];
+      final rawItem = rawItems[index];
+      if (rawItem is! Map) {
+        throw const FormatException('备份中存在无效条目');
+      }
+      final rawRate = rawItem['myRate'];
+      if (rawRate != null &&
+          (rawRate is! num ||
+              !rawRate.isFinite ||
+              rawRate != rawRate.toInt() ||
+              rawRate < 0 ||
+              rawRate > 10)) {
+        throw const FormatException('备份中存在非法评分');
+      }
+      if (!itemKeys.add(item.ref.key) ||
+          (item.tierId != null && !tierIds.contains(item.tierId)) ||
+          item.effectiveRate < 0 ||
+          item.effectiveRate > 10) {
+        throw const FormatException('备份中存在重复条目或非法评分/档位');
+      }
+    }
+    return board;
+  }
+
+  Map<String, String> _validateBackupSettings(Object? raw) {
+    if (raw == null) return {};
+    if (raw is! Map<String, dynamic>) {
+      throw const FormatException('备份中的设置格式无效');
+    }
+    final result = <String, String>{};
+    final mode = raw['themeMode'];
+    if (mode != null) {
+      if (mode is! String || !{'system', 'light', 'dark'}.contains(mode)) {
+        throw const FormatException('备份中的主题模式无效');
+      }
+      result[SettingsRepository.themeMode] = mode;
+    }
+    final style = raw['themeStyle'];
+    if (style != null) {
+      if (style is! String || style.trim().isEmpty) {
+        throw const FormatException('备份中的主题样式无效');
+      }
+      result[SettingsRepository.themeStyle] = style;
+    }
+    final seed = raw['themeSeed'];
+    if (seed != null) {
+      if (seed is! num || !seed.isFinite) {
+        throw const FormatException('备份中的主题颜色无效');
+      }
+      result[SettingsRepository.themeSeed] = '${seed.toInt()}';
+    }
+    final name = raw['username'];
+    if (name != null) {
+      if (name is! String) throw const FormatException('备份中的用户名无效');
+      if (name.trim().isNotEmpty) {
+        result[SettingsRepository.lastUsername] = name.trim();
+      }
+    }
+    final proxy = raw['proxyRules'];
+    if (proxy != null) {
+      if (proxy is! String) throw const FormatException('备份中的代理设置无效');
+      final value = proxy.trim();
+      if (value.isNotEmpty) {
+        final uri = Uri.tryParse(
+          value.contains('://') ? value : 'http://$value',
+        );
+        if (uri == null ||
+            uri.scheme != 'http' ||
+            uri.host.isEmpty ||
+            !uri.hasPort ||
+            uri.userInfo.isNotEmpty ||
+            (uri.path.isNotEmpty && uri.path != '/') ||
+            uri.hasQuery ||
+            uri.hasFragment) {
+          throw const FormatException('备份中的代理地址无效');
+        }
+      }
+      result[SettingsRepository.proxyRules] = value;
+    }
+    final cover = raw['coverScale'];
+    if (cover != null) {
+      if (cover is! num || !cover.isFinite) {
+        throw const FormatException('备份中的封面大小无效');
+      }
+      result[SettingsRepository.coverScale] =
+          '${cover.toDouble().clamp(0.6, 1.6)}';
+    }
+    return result;
+  }
+
+  void _applyImportedSettings(Map<String, String> imported) {
+    final mode = imported[SettingsRepository.themeMode];
+    final style = imported[SettingsRepository.themeStyle];
+    final seed = imported[SettingsRepository.themeSeed];
+    final name = imported[SettingsRepository.lastUsername];
+    final cover = imported[SettingsRepository.coverScale];
+    if (mode != null) themeMode = mode;
+    if (style != null) themeStyle = style;
+    if (seed != null) themeSeed = int.parse(seed);
+    if (name != null) username = name;
+    if (cover != null) coverScale = double.parse(cover);
+
+    if (imported.containsKey(SettingsRepository.proxyRules)) {
+      final proxy = imported[SettingsRepository.proxyRules]!;
+      if (proxy != proxyRules) {
+        SystemProxy.setOverride(proxy);
+        proxyRules = proxy;
+        bangumi.refreshClient();
+        bilibili.refreshClient();
+        webSession.refreshClient();
+        biliSession.refreshClient();
+        auth.refreshClient();
+        resetRankumiCacheManager();
+      }
+    }
   }
 
   Future<void> duplicateBoard(Board source) async {
@@ -773,6 +991,17 @@ class AppState extends ChangeNotifier {
 
   Board decodeBoard(String raw) =>
       Board.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+}
+
+/// 只允许最新一次异步请求提交结果，旧请求完成时会被忽略。
+class RequestEpoch {
+  int _value = 0;
+
+  int next() => ++_value;
+
+  int invalidate() => ++_value;
+
+  bool isCurrent(int value) => value == _value;
 }
 
 class NetworkProbe {

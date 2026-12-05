@@ -33,6 +33,64 @@ void main() {
     expect(env.app.trashedBoards, isEmpty);
   });
 
+  test('恢复 ID 与活动谱冲突时生成新 ID，不覆盖活动谱', () async {
+    final active = buildTestBoard(count: 1)..title = '活动谱';
+    final trashed = Board.fromJson({
+      ...buildTestBoard(count: 2).toJson(),
+      'id': active.id,
+      'title': '回收站谱',
+    });
+    await env.app.boardsRepo.save(active);
+    await env.db.trashBoard(trashed.toJson());
+    env.app.boards = [active];
+    env.app.trashedBoards = [trashed];
+
+    await env.app.restoreBoard(active.id);
+
+    expect(env.app.boards, hasLength(2));
+    expect(env.app.boards.map((board) => board.id).toSet(), hasLength(2));
+    expect(
+      env.app.boards.singleWhere((board) => board.id == active.id).title,
+      '活动谱',
+    );
+    expect(
+      env.app.boards.singleWhere((board) => board.id != active.id).title,
+      '回收站谱（恢复）',
+    );
+    expect((await env.app.boardsRepo.load(active.id))?.title, '活动谱');
+    expect(await env.db.loadTrashedBoards(), isEmpty);
+  });
+
+  test('备份事务失败时谱和设置都回滚', () async {
+    final board = buildTestBoard(count: 1).toJson();
+
+    await expectLater(
+      env.db.importBackupData(
+        boards: [board, board],
+        settings: {SettingsRepository.themeMode: 'dark'},
+      ),
+      throwsA(anything),
+    );
+
+    expect(await env.db.loadBoards(), isEmpty);
+    expect(await env.app.settings.get(SettingsRepository.themeMode), isNull);
+  });
+
+  test('坏设置在验证阶段失败，不导入任何榜单', () async {
+    final board = buildTestBoard(count: 1).toJson();
+    final backup = jsonEncode({
+      'format': 'rankumi-backup',
+      'version': 1,
+      'boards': [board],
+      'settings': {'proxyRules': 'not a proxy'},
+    });
+
+    await expectLater(env.app.importBackup(backup), throwsFormatException);
+
+    expect(env.app.boards, isEmpty);
+    expect(await env.db.loadBoards(), isEmpty);
+  });
+
   test('彻底删除与清空回收站', () async {
     final first = buildTestBoard(count: 1);
     final second = buildTestBoard(count: 2);
@@ -56,7 +114,7 @@ void main() {
     await env.app.boardsRepo.save(board);
     env.app.boards = [board];
 
-    final backup = env.app.exportBackup();
+    final backup = await env.app.exportBackup();
     final decoded = jsonDecode(backup) as Map<String, dynamic>;
     expect(decoded['format'], 'rankumi-backup');
     expect((decoded['boards'] as List).length, 1);
@@ -65,10 +123,7 @@ void main() {
 
     expect(imported, 1);
     expect(env.app.boards.length, 2);
-    expect(
-      env.app.boards.where((item) => item.title.contains('导入')).length,
-      1,
-    );
+    expect(env.app.boards.where((item) => item.title.contains('导入')).length, 1);
   });
 
   test('单张谱 JSON 也能从备份入口导入', () async {

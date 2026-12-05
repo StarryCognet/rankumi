@@ -52,12 +52,19 @@ class BangumiWebStatus {
 /// 只保存 cookies，不保存密码。用于「登录后更快导入自己的收藏」；
 /// 未登录时仍可使用用户名读取公开收藏。
 class BangumiWebSession {
-  BangumiWebSession({HttpClient? client})
-    : _client = client ?? SystemProxy.createHttpClient() {
-    _client.connectionTimeout = const Duration(seconds: 25);
+  BangumiWebSession({
+    HttpClient? client,
+    Uri? baseUri,
+    Duration requestTimeout = const Duration(seconds: 20),
+  }) : _client = client ?? SystemProxy.createHttpClient(),
+       _baseUri = baseUri ?? Uri.parse('https://bgm.tv'),
+       _requestTimeout = requestTimeout {
+    _client.connectionTimeout = requestTimeout;
   }
 
-  static const String _base = 'https://bgm.tv';
+  final Uri _baseUri;
+  final Duration _requestTimeout;
+  String get _base => _baseUri.toString().replaceFirst(RegExp(r'/$'), '');
   static const String _webUserAgent =
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
       'AppleWebKit/537.36 (KHTML, like Gecko) '
@@ -120,7 +127,8 @@ class BangumiWebSession {
   /// 代理变化后重建底层 HttpClient。
   void refreshClient() {
     _client.close(force: true);
-    _client = SystemProxy.createHttpClient();
+    _client = SystemProxy.createHttpClient()
+      ..connectionTimeout = _requestTimeout;
     _clearCaches();
   }
 
@@ -770,7 +778,14 @@ class BangumiWebSession {
     var currentForm = form;
 
     for (var hop = 0; hop < 8; hop++) {
-      final request = await _client.openUrl(currentMethod, current);
+      final HttpClientRequest request;
+      try {
+        request = await _client
+            .openUrl(currentMethod, current)
+            .timeout(_requestTimeout);
+      } on TimeoutException {
+        throw ApiException('连接 Bangumi 超时，请检查网络后重试。');
+      }
       request.followRedirects = false;
       request.headers.set(HttpHeaders.userAgentHeader, _webUserAgent);
       request.headers.set(
@@ -795,7 +810,7 @@ class BangumiWebSession {
 
       final HttpClientResponse response;
       try {
-        response = await request.close();
+        response = await request.close().timeout(_requestTimeout);
       } on HandshakeException catch (error) {
         throw ApiException('TLS 握手失败（代理/网络不稳定）：${error.message}');
       } on TlsException catch (error) {
@@ -818,7 +833,11 @@ class BangumiWebSession {
 
       final location = response.headers.value(HttpHeaders.locationHeader);
       if (response.isRedirect && location != null && location.isNotEmpty) {
-        await response.drain<void>();
+        try {
+          await response.drain<void>().timeout(_requestTimeout);
+        } on TimeoutException {
+          throw ApiException('读取 Bangumi 跳转响应超时，请重试。');
+        }
         current = current.resolve(location);
         currentMethod = response.statusCode == 307 || response.statusCode == 308
             ? currentMethod
@@ -830,10 +849,11 @@ class BangumiWebSession {
 
       final List<int> raw;
       try {
-        raw = await response.fold<List<int>>(
-          <int>[],
-          (buffer, chunk) => buffer..addAll(chunk),
-        );
+        raw = await response
+            .fold<List<int>>(<int>[], (buffer, chunk) => buffer..addAll(chunk))
+            .timeout(_requestTimeout);
+      } on TimeoutException {
+        throw ApiException('读取 Bangumi 响应超时，请检查网络后重试。');
       } on IOException catch (error) {
         throw ApiException('读取 Bangumi 响应失败（连接被中断）：$error');
       }

@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../data/local_photo_store.dart';
 import '../../data/models/anime_ref.dart';
 import '../../data/models/board.dart';
 import '../../state/app_state.dart';
@@ -21,6 +23,9 @@ import '../modes/tier_view.dart';
 import '../widgets/poster_card.dart';
 import 'library_page.dart';
 import 'organize_page.dart';
+import '../theme.dart';
+
+enum _AddKind { source, photo }
 
 class EditorPage extends StatefulWidget {
   const EditorPage({
@@ -38,6 +43,8 @@ class EditorPage extends StatefulWidget {
 
 class _EditorPageState extends State<EditorPage> {
   late final BoardController _controller;
+  late final AppState _app;
+  late final Future<bool> Function() _windowCloseFlush;
   Timer? _hintTimer;
   String? _hint;
 
@@ -47,11 +54,11 @@ class _EditorPageState extends State<EditorPage> {
   @override
   void initState() {
     super.initState();
-    _controller = BoardController(
-      board: widget.board,
-      app: context.read<AppState>(),
-    );
-    _coverScale = context.read<AppState>().coverScale;
+    _app = context.read<AppState>();
+    _controller = BoardController(board: widget.board, app: _app);
+    _windowCloseFlush = _controller.flush;
+    _app.registerWindowCloseFlusher(_windowCloseFlush);
+    _coverScale = _app.coverScale;
     if (widget.initialRefs.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -64,6 +71,7 @@ class _EditorPageState extends State<EditorPage> {
   @override
   void dispose() {
     _hintTimer?.cancel();
+    _app.unregisterWindowCloseFlusher(_windowCloseFlush);
     _controller.dispose();
     super.dispose();
   }
@@ -77,7 +85,59 @@ class _EditorPageState extends State<EditorPage> {
     });
   }
 
+  static const _imageGroup = XTypeGroup(
+    label: '图片',
+    extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'],
+    mimeTypes: [
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'image/gif',
+      'image/bmp',
+    ],
+    uniformTypeIdentifiers: ['public.image'],
+  );
+
   Future<void> _addItems() async {
+    final kind = await showFloatingDialog<_AddKind>(
+      context: context,
+      child: AlertDialog(
+        title: '添加条目',
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+        ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PressRegion(
+              onTap: () => Navigator.of(context).pop(_AddKind.source),
+              child: const ListRow(
+                leading: GlyphIcon(Glyphs.search),
+                title: Text('从番剧来源添加'),
+                subtitle: Text('Bangumi 收藏 / B 站 / 搜索'),
+              ),
+            ),
+            PressRegion(
+              onTap: () => Navigator.of(context).pop(_AddKind.photo),
+              child: const ListRow(
+                leading: GlyphIcon(AppGlyphs.add),
+                title: Text('上传本地照片'),
+                subtitle: Text('任意图片都能作为一条，和番剧无关也能排序'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (kind == _AddKind.photo) {
+      await _addLocalPhotos();
+      return;
+    }
+    if (kind != _AddKind.source) return;
     final refs = await BaseNavigator.push<List<AnimeRef>>(
       context,
       LibraryPage(
@@ -89,6 +149,35 @@ class _EditorPageState extends State<EditorPage> {
     if (refs == null || refs.isEmpty) return;
     final added = _controller.addRefs(refs);
     _flash(added == 0 ? '这些番已经在谱里了' : '已加入 $added 部');
+  }
+
+  Future<void> _addLocalPhotos() async {
+    final files = await openFiles(acceptedTypeGroups: const [_imageGroup]);
+    if (files.isEmpty || !mounted) return;
+    final refs = <AnimeRef>[];
+    var failed = 0;
+    for (final file in files) {
+      try {
+        final bytes = await file.readAsBytes();
+        refs.add(
+          await _app.localPhotos.importAsRef(
+            bytes: bytes,
+            originalName: file.name,
+          ),
+        );
+      } on LocalPhotoException {
+        failed++;
+      } catch (_) {
+        failed++;
+      }
+    }
+    if (!mounted) return;
+    if (refs.isEmpty) {
+      _flash('没有可导入的照片（支持 JPG / PNG / WebP，单张不超过 15MB）');
+      return;
+    }
+    final added = _controller.addRefs(refs);
+    _flash(failed > 0 ? '已加入 $added 张照片，$failed 张无法导入' : '已加入 $added 张照片');
   }
 
   Future<void> _rename() async {
@@ -120,6 +209,16 @@ class _EditorPageState extends State<EditorPage> {
       context,
       OrganizePage(controller: _controller),
     );
+  }
+
+  Future<void> _openDisplaySettings() async {
+    final value = await showFloatingDialog<double>(
+      context: context,
+      child: _CoverScaleDialog(value: _coverScale),
+    );
+    if (value == null || !mounted) return;
+    setState(() => _coverScale = value);
+    await context.read<AppState>().setCoverScale(value);
   }
 
   Future<void> _randomPick() async {
@@ -321,11 +420,6 @@ class _EditorPageState extends State<EditorPage> {
                               ),
                             ],
                             PopupMenuItem(
-                              label: '批量整理',
-                              glyph: AppGlyphs.grid,
-                              onPressed: _organize,
-                            ),
-                            PopupMenuItem(
                               label: '随机抽一部',
                               glyph: AppGlyphs.play,
                               onPressed: _randomPick,
@@ -348,9 +442,9 @@ class _EditorPageState extends State<EditorPage> {
                 ),
                 body: Column(
                   children: [
-                    SizedBox(height: context.contentTopPadding),
+                    SizedBox(height: context.contentTopPadding + 4),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                      padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
                       child: SegmentedControl<BoardMode>(
                         segments: [
                           for (final mode in BoardMode.values)
@@ -360,109 +454,83 @@ class _EditorPageState extends State<EditorPage> {
                         onChanged: _controller.setMode,
                       ),
                     ),
-                    if (board.mode != BoardMode.duel)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 12, 2),
-                        child: Row(
-                          children: [
-                            Text(
-                              '封面',
-                              style: AppTextStyle.caption2
-                                  .of(context)
-                                  .copyWith(
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                            ),
-                            Expanded(
-                              child: Slider(
-                                value: _coverScale,
-                                min: 0.6,
-                                max: 1.6,
-                                onChanged: (value) =>
-                                    setState(() => _coverScale = value),
-                                onChangeEnd: (value) => context
-                                    .read<AppState>()
-                                    .setCoverScale(value),
-                              ),
-                            ),
-                            PressRegion(
-                              onTap: () {
-                                setState(() => _coverScale = 1.0);
-                                context.read<AppState>().setCoverScale(1.0);
-                              },
-                              shape: AppShape.sm,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 2,
-                                ),
-                                child: Text(
-                                  '${(_coverScale * 100).round()}%',
-                                  style: AppTextStyle.caption2.of(context)
-                                      .copyWith(
-                                        color: scheme.onSurfaceVariant,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      padding: const EdgeInsets.fromLTRB(12, 0, 8, 4),
                       child: Row(
                         children: [
                           _SaveIndicator(
                             controller: _controller,
                             onRetry: _controller.flush,
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _hint == null
-                                ? const SizedBox.shrink()
-                                : Text(
-                                    _hint!,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppTextStyle.caption2
-                                        .of(context)
-                                        .copyWith(
-                                          color: scheme.primary,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                  ),
-                          ),
                           const SizedBox(width: 8),
-                          Text(
-                            '${board.items.length} 部',
-                            style: AppTextStyle.caption2
-                                .of(context)
-                                .copyWith(color: scheme.onSurfaceVariant),
+                          Expanded(
+                            child: Text(
+                              _hint ?? '${board.items.length} 部',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyle.caption2
+                                  .of(context)
+                                  .copyWith(
+                                    color: _hint == null
+                                        ? scheme.onSurfaceVariant
+                                        : scheme.primary,
+                                    fontWeight: _hint == null
+                                        ? FontWeight.w400
+                                        : FontWeight.w600,
+                                  ),
+                            ),
+                          ),
+                          if (board.mode != BoardMode.duel)
+                            IconButton(
+                              tooltip: '显示设置',
+                              icon: const GlyphIcon(
+                                AppGlyphs.settings,
+                                size: 19,
+                              ),
+                              onPressed: _openDisplaySettings,
+                            ),
+                          TextButton.icon(
+                            onPressed: _organize,
+                            icon: const GlyphIcon(AppGlyphs.grid, size: 16),
+                            label: const Text('整理'),
                           ),
                         ],
                       ),
                     ),
                     Expanded(
-                      child: board.items.isEmpty
-                          ? _EmptyEditor(onAdd: _addItems)
-                          : switch (board.mode) {
-                              BoardMode.tier => TierView(
-                                controller: _controller,
-                                coverScale: _coverScale,
-                              ),
-                              BoardMode.rank => RankView(
-                                controller: _controller,
-                                coverScale: _coverScale,
-                              ),
-                              BoardMode.score => ScoreView(
-                                controller: _controller,
-                                coverScale: _coverScale,
-                              ),
-                              BoardMode.duel => DuelView(
-                                controller: _controller,
-                              ),
-                            },
+                      child: AnimatedSwitcher(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : RankumiMotion.standard,
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        child: board.items.isEmpty
+                            ? _EmptyEditor(
+                                key: const ValueKey('empty'),
+                                onAdd: _addItems,
+                              )
+                            : switch (board.mode) {
+                                BoardMode.tier => TierView(
+                                  key: const ValueKey(BoardMode.tier),
+                                  controller: _controller,
+                                  coverScale: _coverScale,
+                                ),
+                                BoardMode.rank => RankView(
+                                  key: const ValueKey(BoardMode.rank),
+                                  controller: _controller,
+                                  coverScale: _coverScale,
+                                ),
+                                BoardMode.score => ScoreView(
+                                  key: const ValueKey(BoardMode.score),
+                                  controller: _controller,
+                                  coverScale: _coverScale,
+                                ),
+                                BoardMode.duel => DuelView(
+                                  key: const ValueKey(BoardMode.duel),
+                                  controller: _controller,
+                                ),
+                              },
+                      ),
                     ),
                   ],
                 ),
@@ -471,6 +539,67 @@ class _EditorPageState extends State<EditorPage> {
           ),
         );
       },
+    );
+  }
+}
+
+class _CoverScaleDialog extends StatefulWidget {
+  const _CoverScaleDialog({required this.value});
+
+  final double value;
+
+  @override
+  State<_CoverScaleDialog> createState() => _CoverScaleDialogState();
+}
+
+class _CoverScaleDialogState extends State<_CoverScaleDialog> {
+  late double _value = widget.value;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colorScheme;
+    return AlertDialog(
+      title: '显示设置',
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        TextButton(
+          onPressed: () => setState(() => _value = 1.0),
+          child: const Text('重置'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_value),
+          child: const Text('完成'),
+        ),
+      ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Text('封面大小'),
+              const Spacer(),
+              Text(
+                '${(_value * 100).round()}%',
+                style: AppTextStyle.caption1
+                    .of(context)
+                    .copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+          Slider(
+            value: _value,
+            min: 0.6,
+            max: 1.6,
+            divisions: 10,
+            label: '${(_value * 100).round()}%',
+            onChanged: (value) => setState(() => _value = value),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -487,21 +616,17 @@ class _SaveIndicator extends StatelessWidget {
     final status = controller.saveStatus;
     final savedAt = controller.lastSavedAt;
     final (Glyph glyph, Color color, String text) = switch (status) {
-      BoardSaveStatus.saving => (
-        AppGlyphs.refresh,
-        const Color(0xFFFF9F0A),
-        '保存中…',
-      ),
+      BoardSaveStatus.saving => (AppGlyphs.refresh, scheme.tertiary, '保存中…'),
       BoardSaveStatus.saved => (
         Glyphs.check,
-        const Color(0xFF34C759),
+        scheme.secondary,
         savedAt == null
             ? '已保存'
             : '已保存 ${savedAt.hour.toString().padLeft(2, '0')}:'
                   '${savedAt.minute.toString().padLeft(2, '0')}',
       ),
       BoardSaveStatus.failed => (Glyphs.close, scheme.error, '保存失败，点此重试'),
-      BoardSaveStatus.idle => (Glyphs.check, const Color(0xFF34C759), '自动保存'),
+      BoardSaveStatus.idle => (Glyphs.check, scheme.secondary, '自动保存'),
     };
     final content = Row(
       mainAxisSize: MainAxisSize.min,
@@ -527,7 +652,7 @@ class _SaveIndicator extends StatelessWidget {
 }
 
 class _EmptyEditor extends StatelessWidget {
-  const _EmptyEditor({required this.onAdd});
+  const _EmptyEditor({super.key, required this.onAdd});
 
   final VoidCallback onAdd;
 

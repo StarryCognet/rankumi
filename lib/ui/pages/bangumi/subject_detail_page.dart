@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
@@ -10,6 +12,7 @@ import '../../../data/models/bangumi_client.dart';
 import '../../../state/app_state.dart';
 import '../../../state/board_controller.dart';
 import '../../glyphs.dart';
+import '../../theme.dart';
 import '../../widgets/bangumi_image.dart';
 
 class SubjectDetailPage extends StatefulWidget {
@@ -43,6 +46,17 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
   bool _loading = true;
   bool _showAllEpisodes = false;
   bool _updatingCollection = false;
+  bool _episodesLoading = false;
+  bool _charactersLoading = false;
+  bool _staffLoading = false;
+  bool _relationsLoading = false;
+  bool _commentsLoading = false;
+  bool _collectionLoading = false;
+  String? _episodesError;
+  String? _charactersError;
+  String? _staffError;
+  String? _relationsError;
+  String? _commentsError;
   String? _collectionError;
   String? _error;
 
@@ -54,40 +68,23 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
 
   Future<void> _load() async {
     setState(() {
-      _loading = true;
+      if (_detail == null) _loading = true;
       _error = null;
-      _collectionError = null;
     });
     final app = context.read<AppState>();
     try {
       final detail = await app.bangumi.getSubjectDetail(widget.subjectId);
       if (detail == null) throw ApiException('条目不存在或接口返回为空。');
-      // 附属接口失败不应导致整张详情页空白。
-      Future<T> fallback<T>(Future<T> task, T empty) async {
-        try {
-          return await task;
-        } catch (_) {
-          return empty;
-        }
-      }
-      final results = await Future.wait<Object?>([
-        fallback(app.bangumi.getEpisodes(widget.subjectId), <BangumiEpisode>[]),
-        fallback(app.bangumi.getCharacters(widget.subjectId), <BangumiCharacter>[]),
-        fallback(app.bangumi.getStaff(widget.subjectId), <BangumiStaff>[]),
-        fallback(app.bangumi.getRelations(widget.subjectId), <BangumiRelation>[]),
-        fallback(app.bangumi.getComments(widget.subjectId), <BangumiComment>[]),
-        _loadMyCollection(app),
-      ]);
       if (!mounted) return;
-      setState(() {
-        _detail = detail;
-        _episodes = results[0] as List<BangumiEpisode>;
-        _characters = results[1] as List<BangumiCharacter>;
-        _staff = results[2] as List<BangumiStaff>;
-        _relations = results[3] as List<BangumiRelation>;
-        _comments = results[4] as List<BangumiComment>;
-        _myCollection = results[5] as BangumiMyCollection?;
-      });
+      setState(() => _detail = detail);
+
+      // 主体先显示，附属接口分别处理状态，不让一个失败吞掉其余内容。
+      unawaited(_loadEpisodes(app));
+      unawaited(_loadCharacters(app));
+      unawaited(_loadStaff(app));
+      unawaited(_loadRelations(app));
+      unawaited(_loadComments(app));
+      unawaited(_loadMyCollection(app));
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (error) {
@@ -97,15 +94,81 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
     }
   }
 
-  Future<BangumiMyCollection?> _loadMyCollection(AppState app) async {
+  Future<void> _loadAuxiliary<T>({
+    required String label,
+    required Future<T> Function() load,
+    required void Function(T value) save,
+    required void Function(bool value) setLoading,
+    required void Function(String? value) setError,
+  }) async {
+    setState(() {
+      setLoading(true);
+      setError(null);
+    });
     try {
-      return await app.bangumi.getMyCollection(widget.subjectId);
+      final value = await load();
+      if (!mounted) return;
+      setState(() {
+        save(value);
+        setLoading(false);
+        setError(null);
+      });
     } catch (error) {
-      // 附属资料失败不阻塞详情，但绝不把读取失败当作未收藏。
-      _collectionError = '读取收藏失败：$error';
-      return null;
+      if (!mounted) return;
+      setState(() {
+        setLoading(false);
+        setError('$label加载失败：$error');
+      });
     }
   }
+
+  Future<void> _loadEpisodes(AppState app) => _loadAuxiliary(
+    label: '章节',
+    load: () => app.bangumi.getEpisodes(widget.subjectId),
+    save: (value) => _episodes = value,
+    setLoading: (value) => _episodesLoading = value,
+    setError: (value) => _episodesError = value,
+  );
+
+  Future<void> _loadCharacters(AppState app) => _loadAuxiliary(
+    label: '角色',
+    load: () => app.bangumi.getCharacters(widget.subjectId),
+    save: (value) => _characters = value,
+    setLoading: (value) => _charactersLoading = value,
+    setError: (value) => _charactersError = value,
+  );
+
+  Future<void> _loadStaff(AppState app) => _loadAuxiliary(
+    label: '制作人员',
+    load: () => app.bangumi.getStaff(widget.subjectId),
+    save: (value) => _staff = value,
+    setLoading: (value) => _staffLoading = value,
+    setError: (value) => _staffError = value,
+  );
+
+  Future<void> _loadRelations(AppState app) => _loadAuxiliary(
+    label: '关联条目',
+    load: () => app.bangumi.getRelations(widget.subjectId),
+    save: (value) => _relations = value,
+    setLoading: (value) => _relationsLoading = value,
+    setError: (value) => _relationsError = value,
+  );
+
+  Future<void> _loadComments(AppState app) => _loadAuxiliary(
+    label: '短评',
+    load: () => app.bangumi.getComments(widget.subjectId),
+    save: (value) => _comments = value,
+    setLoading: (value) => _commentsLoading = value,
+    setError: (value) => _commentsError = value,
+  );
+
+  Future<void> _loadMyCollection(AppState app) => _loadAuxiliary(
+    label: '收藏',
+    load: () => app.bangumi.getMyCollection(widget.subjectId),
+    save: (value) => _myCollection = value,
+    setLoading: (value) => _collectionLoading = value,
+    setError: (value) => _collectionError = value,
+  );
 
   Future<void> _updateCollection(
     AppState app, {
@@ -134,7 +197,8 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
       final fresh = await app.bangumi.getMyCollection(widget.subjectId);
       if (!mounted) return;
       setState(
-        () => _myCollection = fresh ?? BangumiMyCollection(type: type, rate: rate),
+        () => _myCollection =
+            fresh ?? BangumiMyCollection(type: type, rate: rate),
       );
     } catch (error) {
       if (!mounted) return;
@@ -157,6 +221,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
         preferredSize: const Size.fromHeight(pageToolbarHeight),
         child: AppBar(
           leading: IconButton(
+            tooltip: '返回',
             icon: const GlyphIcon(Glyphs.chevronBack),
             onPressed: () => Navigator.of(context).pop(),
           ),
@@ -184,276 +249,409 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
           ],
         ),
       ),
-      body: _loading
-          ? const _DetailLoading()
-          : _error != null
-          ? _DetailError(message: _error!, onRetry: _load)
-          : _body(detail!, app),
+      body: detail == null
+          ? (_loading
+                ? const _DetailLoading()
+                : _DetailError(message: _error ?? '条目详情暂时不可用。', onRetry: _load))
+          : _body(detail, app),
     );
   }
 
   Widget _body(BangumiSubjectDetail detail, AppState app) {
-    final scheme = context.colorScheme;
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        context.contentTopPadding + 8,
-        16,
-        context.bottomInset + 28,
-      ),
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: SizedBox(
-                width: 112,
-                height: 160,
-                child: BangumiImage(
-                  url: detail.coverUrl,
-                  logicalWidth: 112,
-                  placeholderText: detail.displayTitle,
-                ),
-              ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 820;
+        final primary = <Widget>[
+          _Section(
+            title: '简介',
+            child: Text(
+              detail.summary.trim().isEmpty ? '暂无简介。' : detail.summary.trim(),
+              style: AppTextStyle.footnote.of(context).copyWith(height: 1.65),
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
+          ),
+          if (detail.infobox.isNotEmpty) _informationSection(detail),
+          if (detail.ratingCounts.isNotEmpty)
+            _ratingDistributionSection(detail),
+          if (_relationsLoading || _relationsError != null)
+            _auxiliaryStatusSection(
+              '关联条目',
+              _relationsLoading,
+              _relationsError,
+              () => _loadRelations(app),
+            ),
+          if (_relations.isNotEmpty) _relationsSection(),
+          if (_charactersLoading || _charactersError != null)
+            _auxiliaryStatusSection(
+              '角色',
+              _charactersLoading,
+              _charactersError,
+              () => _loadCharacters(app),
+            ),
+          if (_characters.isNotEmpty) _charactersSection(),
+          if (_staffLoading || _staffError != null)
+            _auxiliaryStatusSection(
+              '制作人员',
+              _staffLoading,
+              _staffError,
+              () => _loadStaff(app),
+            ),
+          if (_staff.isNotEmpty) _staffSection(),
+          if (_commentsLoading || _commentsError != null)
+            _auxiliaryStatusSection(
+              '短评',
+              _commentsLoading,
+              _commentsError,
+              () => _loadComments(app),
+            ),
+          if (_comments.isNotEmpty) _commentsSection(),
+        ];
+        final actions = <Widget>[
+          _bangumiCollectionSection(app),
+          if (widget.boardController != null && widget.boardItemKey != null)
+            _localRatingSection(),
+          if (_episodesLoading || _episodesError != null)
+            _auxiliaryStatusSection(
+              '章节',
+              _episodesLoading,
+              _episodesError,
+              () => _loadEpisodes(app),
+            ),
+          if (_episodes.isNotEmpty) _episodesSection(detail),
+        ];
+        final footer = Text(
+          '谱内评分只保存在本机；Bangumi 收藏与评分需要个人令牌，否则可点右上角在网页操作。',
+          style: AppTextStyle.caption2
+              .of(context)
+              .copyWith(color: context.colorScheme.onSurfaceVariant),
+        );
+        final left = _sectionColumn(primary);
+        final right = _sectionColumn(actions);
+        final layout = wide
+            ? Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    detail.displayTitle,
-                    style: AppTextStyle.title2.of(context, emphasized: true),
+                  Expanded(flex: 7, child: left),
+                  const SizedBox(width: 16),
+                  Expanded(flex: 4, child: right),
+                ],
+              )
+            : _sectionColumn([
+                ...actions.take(2),
+                ...primary,
+                ...actions.skip(2),
+              ]);
+
+        return Center(
+          child: SizedBox(
+            width: constraints.maxWidth < 1120 ? constraints.maxWidth : 1120,
+            height: constraints.maxHeight,
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                RankumiSpace.lg,
+                context.contentTopPadding + RankumiSpace.md,
+                RankumiSpace.lg,
+                context.bottomInset + 28,
+              ),
+              children: [
+                _detailHero(detail, wide: wide),
+                if (_error != null) ...[
+                  const SizedBox(height: RankumiSpace.md),
+                  _auxiliaryStatusSection('条目详情', false, _error, _load),
+                ],
+                if (detail.tags.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      for (final tag in detail.tags.take(10))
+                        Chip(label: '${tag.name} ${tag.count}'),
+                    ],
                   ),
-                  if (detail.nameCn.isNotEmpty &&
-                      detail.nameCn != detail.name) ...[
-                    const SizedBox(height: 4),
+                ],
+                const SizedBox(height: 20),
+                layout,
+                const SizedBox(height: 18),
+                footer,
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _auxiliaryStatusSection(
+    String title,
+    bool loading,
+    String? error,
+    VoidCallback onRetry,
+  ) {
+    final scheme = context.colorScheme;
+    return _Section(
+      title: title,
+      child: loading
+          ? Row(
+              children: [
+                const SizedBox(
+                  width: 120,
+                  child: LinearProgressIndicator(minHeight: 3),
+                ),
+                const SizedBox(width: RankumiSpace.sm),
+                Text(
+                  '正在加载…',
+                  style: AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: scheme.onSurfaceVariant),
+                ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  error ?? '$title暂时不可用。',
+                  style: AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: scheme.error),
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: onRetry,
+                    child: const Text('重试'),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+
+  Widget _sectionColumn(List<Widget> sections) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final section in sections) ...[
+        section,
+        const SizedBox(height: RankumiSpace.md),
+      ],
+    ],
+  );
+
+  Widget _detailHero(BangumiSubjectDetail detail, {required bool wide}) {
+    final scheme = context.colorScheme;
+    final coverWidth = wide ? 164.0 : 104.0;
+    final coverHeight = wide ? 232.0 : 146.0;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: SizedBox(
+            width: coverWidth,
+            height: coverHeight,
+            child: BangumiImage(
+              url: detail.coverUrl,
+              logicalWidth: coverWidth,
+              placeholderText: detail.displayTitle,
+            ),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                detail.displayTitle,
+                style: (wide ? AppTextStyle.title1 : AppTextStyle.title2).of(
+                  context,
+                  emphasized: true,
+                ),
+              ),
+              if (detail.nameCn.isNotEmpty && detail.nameCn != detail.name) ...[
+                const SizedBox(height: 4),
+                Text(
+                  detail.name,
+                  style: AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: scheme.onSurfaceVariant),
+                ),
+              ],
+              if (detail.score != null) ...[
+                const SizedBox(height: 16),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
                     Text(
-                      detail.name,
+                      detail.score!.toStringAsFixed(1),
+                      style: AppTextStyle.largeTitle
+                          .of(context, emphasized: true)
+                          .copyWith(color: scheme.primary),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 5),
+                        child: Text(
+                          [
+                            if (detail.rank != null) '#${detail.rank}',
+                            if (detail.ratingTotal > 0)
+                              '${detail.ratingTotal} 人评分',
+                          ].join('  ·  '),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.caption1
+                              .of(context)
+                              .copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 10,
+                runSpacing: 5,
+                children: [
+                  if (detail.platform.isNotEmpty)
+                    _MetaText(text: detail.platform),
+                  if (detail.date.isNotEmpty) _MetaText(text: detail.date),
+                  if (detail.eps != null && detail.eps! > 0)
+                    _MetaText(text: '${detail.eps} 话'),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _informationSection(BangumiSubjectDetail detail) {
+    final scheme = context.colorScheme;
+    return _Section(
+      title: '制作信息',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final entry in detail.infobox.entries.take(14))
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 72,
+                    child: Text(
+                      entry.key,
                       style: AppTextStyle.caption1
                           .of(context)
                           .copyWith(color: scheme.onSurfaceVariant),
                     ),
-                  ],
-                  const SizedBox(height: 10),
-                  if (detail.score != null)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          detail.score!.toStringAsFixed(1),
-                          style: AppTextStyle.title1
-                              .of(context, emphasized: true)
-                              .copyWith(color: scheme.primary),
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
-                            child: Text(
-                              '${detail.rank != null ? '#${detail.rank} ' : ''}'
-                              '${detail.ratingTotal} 人评分',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyle.caption1
-                                  .of(context)
-                                  .copyWith(color: scheme.onSurfaceVariant),
-                            ),
-                          ),
-                        ),
-                      ],
+                  ),
+                  Expanded(
+                    child: Text(
+                      entry.value,
+                      style: AppTextStyle.caption1.of(context),
                     ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      if (detail.platform.isNotEmpty)
-                        _MetaText(text: detail.platform),
-                      if (detail.date.isNotEmpty) _MetaText(text: detail.date),
-                      if (detail.eps != null && detail.eps! > 0)
-                        _MetaText(text: '${detail.eps} 话'),
-                    ],
                   ),
                 ],
               ),
             ),
-          ],
-        ),
-        if (detail.tags.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              for (final tag in detail.tags.take(10))
-                Chip(label: '${tag.name} ${tag.count}'),
-            ],
-          ),
         ],
-        if (widget.boardController != null && widget.boardItemKey != null) ...[
-          const SizedBox(height: 12),
-          _localRatingSection(),
-        ],
-        const SizedBox(height: 12),
-        _bangumiCollectionSection(app),
-        const SizedBox(height: 14),
-        _Section(
-          title: '简介',
-          child: Text(
-            detail.summary.trim().isEmpty ? '暂无简介。' : detail.summary.trim(),
-            style: AppTextStyle.footnote.of(context).copyWith(height: 1.65),
-          ),
+      ),
+    );
+  }
+
+  Widget _charactersSection() {
+    final scheme = context.colorScheme;
+    return _Section(
+      title: '角色',
+      child: SizedBox(
+        height: 152,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: _characters.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 10),
+          itemBuilder: (context, index) {
+            final character = _characters[index];
+            return SizedBox(
+              width: 82,
+              child: PressRegion(
+                onTap: () => launchUrl(
+                  Uri.parse('https://bgm.tv/character/${character.id}'),
+                  mode: LaunchMode.externalApplication,
+                ),
+                shape: AppShape.md,
+                child: Column(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: SizedBox(
+                        width: 82,
+                        height: 108,
+                        child: BangumiImage(
+                          url: character.image,
+                          logicalWidth: 82,
+                          placeholderText: character.name,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      character.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyle.caption2.of(context),
+                    ),
+                    Text(
+                      character.relation,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyle.caption2
+                          .of(context)
+                          .copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
         ),
-        if (detail.infobox.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          _Section(
-            title: '信息',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final entry in detail.infobox.entries.take(14))
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 3),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          width: 72,
-                          child: Text(
-                            entry.key,
-                            style: AppTextStyle.caption1
-                                .of(context)
-                                .copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            entry.value,
-                            style: AppTextStyle.caption1.of(context),
-                          ),
-                        ),
-                      ],
+      ),
+    );
+  }
+
+  Widget _staffSection() {
+    final scheme = context.colorScheme;
+    return _Section(
+      title: '制作人员',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final staff in _staff.take(30))
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      staff.name,
+                      style: AppTextStyle.caption1.of(context),
                     ),
                   ),
-              ],
-            ),
-          ),
-        ],
-        if (detail.ratingCounts.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          _ratingDistributionSection(detail),
-        ],
-        if (_relations.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          _relationsSection(),
-        ],
-        if (_episodes.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          _episodesSection(detail),
-        ],
-        if (_characters.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          _Section(
-            title: '角色',
-            child: SizedBox(
-              height: 152,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: _characters.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 10),
-                itemBuilder: (context, index) {
-                  final character = _characters[index];
-                  return SizedBox(
-                    width: 82,
-                    child: PressRegion(
-                      onTap: () => launchUrl(
-                        Uri.parse('https://bgm.tv/character/${character.id}'),
-                        mode: LaunchMode.externalApplication,
-                      ),
-                      shape: AppShape.md,
-                      child: Column(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: SizedBox(
-                              width: 82,
-                              height: 108,
-                              child: BangumiImage(
-                                url: character.image,
-                                logicalWidth: 82,
-                                placeholderText: character.name,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            character.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyle.caption2.of(context),
-                          ),
-                          Text(
-                            character.relation,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyle.caption2
-                                .of(context)
-                                .copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
+                  Text(
+                    staff.relation,
+                    style: AppTextStyle.caption2
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ],
               ),
             ),
-          ),
         ],
-        if (_staff.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          _Section(
-            title: '制作人员',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final staff in _staff.take(30))
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            staff.name,
-                            style: AppTextStyle.caption1.of(context),
-                          ),
-                        ),
-                        Text(
-                          staff.relation,
-                          style: AppTextStyle.caption2
-                              .of(context)
-                              .copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-        if (_comments.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          _commentsSection(),
-        ],
-        const SizedBox(height: 16),
-        Text(
-          '谱内评分只保存在本机；Bangumi 收藏与评分需要个人令牌，否则可点右上角在网页操作。',
-          style: AppTextStyle.caption2
-              .of(context)
-              .copyWith(color: scheme.onSurfaceVariant),
-        ),
-      ],
+      ),
     );
   }
 
@@ -563,17 +761,29 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
               ),
             ],
           ),
-          if (_updatingCollection) ...[
-            const SizedBox(height: 10),
+          if (_collectionLoading || _updatingCollection) ...[
+            const SizedBox(height: RankumiSpace.sm),
             const LinearProgressIndicator(),
           ],
           if (_collectionError != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _collectionError!,
-              style: AppTextStyle.caption1
-                  .of(context)
-                  .copyWith(color: scheme.error),
+            const SizedBox(height: RankumiSpace.sm),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _collectionError!,
+                    style: AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: scheme.error),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _collectionLoading
+                      ? null
+                      : () => _loadMyCollection(app),
+                  child: const Text('重试'),
+                ),
+              ],
             ),
           ],
           const SizedBox(height: 8),
@@ -616,8 +826,7 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
                     child: LayoutBuilder(
                       builder: (context, constraints) {
                         final count = detail.ratingCounts[score] ?? 0;
-                        final width =
-                            constraints.maxWidth * (count / maxCount);
+                        final width = constraints.maxWidth * (count / maxCount);
                         return Stack(
                           children: [
                             Container(
@@ -756,7 +965,8 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
                                 comment.displayName,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: AppTextStyle.caption1.of(context)
+                                style: AppTextStyle.caption1
+                                    .of(context)
                                     .copyWith(fontWeight: FontWeight.w600),
                               ),
                             ),
@@ -764,7 +974,8 @@ class _SubjectDetailPageState extends State<SubjectDetailPage> {
                               const SizedBox(width: 6),
                               Text(
                                 '${comment.rate} 分',
-                                style: AppTextStyle.caption2.of(context)
+                                style: AppTextStyle.caption2
+                                    .of(context)
                                     .copyWith(
                                       color: scheme.primary,
                                       fontWeight: FontWeight.w700,
@@ -901,7 +1112,7 @@ class _Section extends StatelessWidget {
       color: SurfaceLevel.card.colorOf(scheme),
       shape: AppShape.lg,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        padding: const EdgeInsets.all(RankumiSpace.lg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -909,7 +1120,7 @@ class _Section extends StatelessWidget {
               title,
               style: AppTextStyle.subheadline.of(context, emphasized: true),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: RankumiSpace.sm),
             child,
           ],
         ),

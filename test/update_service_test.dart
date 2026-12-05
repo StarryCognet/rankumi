@@ -9,18 +9,18 @@ void main() {
       'body': '## 更新\n- 新界面\n- 网络优化',
       'assets': [
         {
-          'name': 'app-release.apk',
-          'browser_download_url': 'https://github.com/StarryCognet/rankumi/releases/download/v0.3.0/app-release.apk',
+          'name': 'Rankumi-v0.3.0-android.apk',
+          'browser_download_url': 'https://github.com/StarryCognet/rankumi/releases/download/v0.3.0/Rankumi-v0.3.0-android.apk',
           'size': 68000000,
         },
         {
-          'name': 'rankumi-v0.3.0-windows-x64.zip',
-          'browser_download_url': 'https://github.com/StarryCognet/rankumi/releases/download/v0.3.0/rankumi-v0.3.0-windows-x64.zip',
+          'name': 'Rankumi-v0.3.0-windows-x64-portable.zip',
+          'browser_download_url': 'https://github.com/StarryCognet/rankumi/releases/download/v0.3.0/Rankumi-v0.3.0-windows-x64-portable.zip',
           'size': 15000000,
         },
         {
-          'name': 'sha256sums.txt',
-          'browser_download_url': 'https://github.com/StarryCognet/rankumi/releases/download/v0.3.0/sha256sums.txt',
+          'name': 'Rankumi-v0.3.0-sha256sums.txt',
+          'browser_download_url': 'https://github.com/StarryCognet/rankumi/releases/download/v0.3.0/Rankumi-v0.3.0-sha256sums.txt',
           'size': 200,
         },
       ],
@@ -28,11 +28,14 @@ void main() {
 
     expect(info.latest, 'v0.3.0');
     expect(info.hasUpdate, isTrue);
-    expect(info.apkUrl, endsWith('app-release.apk'));
+    expect(info.apkUrl, endsWith('Rankumi-v0.3.0-android.apk'));
     expect(info.apkSize, 68000000);
-    expect(info.windowsZipUrl, endsWith('.zip'));
+    expect(
+      info.windowsZipUrl,
+      endsWith('Rankumi-v0.3.0-windows-x64-portable.zip'),
+    );
     expect(info.windowsZipSize, 15000000);
-    expect(info.checksumsUrl, endsWith('sha256sums.txt'));
+    expect(info.checksumsUrl, endsWith('Rankumi-v0.3.0-sha256sums.txt'));
     expect(info.notes, contains('新界面'));
     expect(info.notes, isNot(contains('##')));
   });
@@ -57,13 +60,13 @@ void main() {
     expect(info.releaseUrl, endsWith('/releases/tag/v0.3.0'));
     expect(
       info.apkUrl,
-      'https://github.com/StarryCognet/rankumi/releases/download/v0.3.0/app-release.apk',
+      'https://github.com/StarryCognet/rankumi/releases/download/v0.3.0/Rankumi-v0.3.0-android.apk',
     );
     expect(
       info.windowsZipUrl,
-      'https://github.com/StarryCognet/rankumi/releases/download/v0.3.0/rankumi-v0.3.0-windows-x64.zip',
+      'https://github.com/StarryCognet/rankumi/releases/download/v0.3.0/Rankumi-v0.3.0-windows-x64-portable.zip',
     );
-    expect(info.checksumsUrl, endsWith('/sha256sums.txt'));
+    expect(info.checksumsUrl, endsWith('/Rankumi-v0.3.0-sha256sums.txt'));
     expect(info.notes, contains('新功能'));
   });
 

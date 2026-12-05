@@ -1,6 +1,8 @@
-name: Rankumi Android Test
+name: Rankumi Android and Windows Checks
 
 on:
+  push:
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -31,15 +33,10 @@ jobs:
         run: flutter --version
 
       - name: Get dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
 
       - name: Static analysis
-        id: analyze
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -o pipefail
-          flutter analyze --no-fatal-infos 2>&1 | tee analyze.log
+        run: flutter analyze --no-fatal-infos
 
       - name: Install Linux native test headers
         run: |
@@ -47,20 +44,10 @@ jobs:
           sudo apt-get install -y --no-install-recommends pkg-config libgtk-3-dev libx11-dev libxi-dev
 
       - name: Unit tests
-        id: tests
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -o pipefail
-          flutter test 2>&1 | tee tests.log
+        run: flutter test --concurrency=1
 
       - name: Build debug APK
-        id: build
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -o pipefail
-          flutter build apk --debug 2>&1 | tee build.log
+        run: flutter build apk --debug
 
       - name: Upload debug APK
         if: always()
@@ -71,26 +58,31 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-      - name: Upload check logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: rankumi-android-logs
-          path: |
-            analyze.log
-            tests.log
-            build.log
-          if-no-files-found: ignore
-          retention-days: 3
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
 
-      - name: Mark failed checks
-        if: always()
-        env:
-          ANALYZE: ${{ steps.analyze.outcome }}
-          TESTS: ${{ steps.tests.outcome }}
-          BUILD: ${{ steps.build.outcome }}
-        run: |
-          echo "Static analysis: $ANALYZE"
-          echo "Unit tests:      $TESTS"
-          echo "APK build:       $BUILD"
-          test "$ANALYZE" = success && test "$TESTS" = success && test "$BUILD" = success
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Flutter version
+        run: flutter --version
+
+      - name: Get dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Static analysis
+        run: flutter analyze --no-fatal-infos
+
+      - name: Unit tests
+        run: flutter test --concurrency=1
+
+      - name: Build Windows debug app
+        run: flutter build windows --debug

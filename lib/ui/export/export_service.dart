@@ -12,9 +12,19 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/constants.dart';
 import '../../core/platform.dart';
 import '../../data/cover_cache.dart';
+import '../../data/local_photo_store.dart';
 import '../../data/models/board.dart';
 import 'board_layout.dart';
 import 'export_renderer.dart';
+
+/// 一张封面可能来自本地照片或网络 URL。
+class _CoverSource {
+  const _CoverSource(this.key, {this.url, this.localPath});
+
+  final String key;
+  final String? url;
+  final String? localPath;
+}
 
 class ExportException implements Exception {
   ExportException(this.message);
@@ -25,7 +35,35 @@ class ExportException implements Exception {
   String toString() => message;
 }
 
-/// 导出流程：排版 → 拉封面 → 自绘 → PNG。
+class ExportRenderResult {
+  const ExportRenderResult({
+    required this.pageCount,
+    required this.missingCovers,
+  });
+
+  final int pageCount;
+  final int missingCovers;
+}
+
+class ExportSaveResult {
+  const ExportSaveResult({
+    required this.pageCount,
+    required this.missingCovers,
+    this.path,
+  });
+
+  final int pageCount;
+  final int missingCovers;
+  final String? path;
+}
+
+typedef ExportPageConsumer = Future<void> Function(
+  Uint8List png,
+  int pageIndex,
+  int pageCount,
+);
+
+/// 导出流程：排版 → 按页拉封面 → 自绘 → PNG。
 /// 桌面用 file_selector 另存为；Android 存相册或走分享面板。
 class ExportService {
   static const double maxPageHeight = 12000;
@@ -79,25 +117,58 @@ class ExportService {
     }
   }
 
-  static Future<List<Uint8List>> renderPngs(
+  /// 预览页数同步可得，供首次加载时展示准确的模式和页数。
+  static int previewPageCount(Board board) {
+    final preview = board.copy();
+    preview.style.width = preview.style.width.clamp(720, 1080);
+    return BoardLayoutEngine.build(
+      preview,
+      preview.style,
+      maxPageHeight: maxPageHeight,
+    ).pageCount;
+  }
+
+  /// 顺序渲染每一页，上一页的封面图与 ui.Image 会在回调写入前释放。
+  /// [pageHeightLimit] 主要用于小尺寸测试；正常导出使用 [maxPageHeight]。
+  static Future<ExportRenderResult> renderPages(
     Board board, {
-    void Function(int count)? onMissingCovers,
+    required ExportPageConsumer onPage,
+    double pageHeightLimit = maxPageHeight,
   }) async {
     final plan = BoardLayoutEngine.build(
       board,
       board.style,
-      maxPageHeight: maxPageHeight,
+      maxPageHeight: pageHeightLimit,
     );
-    final covers = await _loadCovers(board);
-    if (onMissingCovers != null) {
-      final missing = board.items.where((item) =>
-        item.ref.coverUrl?.isNotEmpty == true &&
-        !covers.containsKey(item.ref.key)).length;
-      onMissingCovers(missing);
-    }
-    final pngs = <Uint8List>[];
-    try {
-      for (final page in plan.pages) {
+    return _renderPlan(board, plan, onPage);
+  }
+
+  static Future<ExportRenderResult> _renderPlan(
+    Board board,
+    ExportPlan plan,
+    ExportPageConsumer onPage,
+  ) async {
+    var renderedPages = 0;
+    var missingCovers = 0;
+    for (var index = 0; index < plan.pages.length; index++) {
+      final page = plan.pages[index];
+      final pageKeys = {
+        for (final section in page.sections)
+          for (final card in section.cards) card.key,
+      };
+      final covers = await _loadCovers(board, onlyKeys: pageKeys);
+      missingCovers += board.items
+          .where(
+            (item) =>
+                pageKeys.contains(item.ref.key) &&
+                (item.ref.hasLocalCover ||
+                    item.ref.coverUrl?.isNotEmpty == true) &&
+                !covers.containsKey(item.ref.key),
+          )
+          .length;
+
+      Uint8List? png;
+      try {
         final image = await ExportRenderer.renderPage(
           board: board,
           page: page,
@@ -106,29 +177,249 @@ class ExportService {
         );
         try {
           final data = await image.toByteData(format: ui.ImageByteFormat.png);
-          if (data != null) pngs.add(data.buffer.asUint8List());
+          if (data != null) png = data.buffer.asUint8List();
         } finally {
           image.dispose();
         }
+      } finally {
+        for (final cover in covers.values) {
+          cover.dispose();
+        }
       }
-    } finally {
-      for (final cover in covers.values) {
-        cover.dispose();
+
+      if (png != null) {
+        await onPage(png, index, plan.pageCount);
+        renderedPages++;
       }
     }
-    return pngs;
+    return ExportRenderResult(
+      pageCount: renderedPages,
+      missingCovers: missingCovers,
+    );
+  }
+
+  /// 文件名沿用多模式导出的既有规则：单页不带页码，多页追加 1-based 页码。
+  static String pageName(Board board, int pageIndex, int pageCount) =>
+      pageCount == 1
+      ? '${board.title}-${board.mode.label}'
+      : '${board.title}-${board.mode.label}-${pageIndex + 1}';
+
+  static List<_ExportJob> _prepareJobs(
+    List<Board> boards, {
+    double pageHeightLimit = maxPageHeight,
+  }) => [
+    for (final board in boards)
+      _ExportJob(
+        board,
+        BoardLayoutEngine.build(
+          board,
+          board.style,
+          maxPageHeight: pageHeightLimit,
+        ),
+      ),
+  ];
+
+  static Future<(int, int)> _streamJobs(
+    List<_ExportJob> jobs,
+    Future<void> Function(Board board, Uint8List png, int index, int pageCount)
+    onPage,
+  ) async {
+    var pageCount = 0;
+    var missingCovers = 0;
+    for (final job in jobs) {
+      final result = await _renderPlan(
+        job.board,
+        job.plan,
+        (png, index, count) => onPage(job.board, png, index, count),
+      );
+      pageCount += result.pageCount;
+      missingCovers += result.missingCovers;
+    }
+    return (pageCount, missingCovers);
+  }
+
+  /// 逐页输出到已选目录，不会累积所有页面的 PNG 字节。
+  static Future<ExportSaveResult> saveBoardsToDirectory(
+    List<Board> boards, {
+    required String directoryPath,
+    double pageHeightLimit = maxPageHeight,
+  }) async {
+    final jobs = _prepareJobs(boards, pageHeightLimit: pageHeightLimit);
+    final (pageCount, missingCovers) = await _saveJobsToDirectory(
+      jobs,
+      directoryPath,
+    );
+    return ExportSaveResult(
+      pageCount: pageCount,
+      missingCovers: missingCovers,
+      path: directoryPath,
+    );
+  }
+
+  static Future<(int, int)> _saveJobsToDirectory(
+    List<_ExportJob> jobs,
+    String directoryPath,
+  ) => _streamJobs(jobs, (board, png, index, count) async {
+    final name = _baseName(pageName(board, index, count));
+    final path = await _availablePath(directoryPath, '$name.png');
+    await File(path).writeAsBytes(png, flush: true);
+  });
+
+  static Future<String> _availablePath(
+    String directoryPath,
+    String name,
+  ) async {
+    var path = p.join(directoryPath, name);
+    final extension = p.extension(name);
+    final base = p.basenameWithoutExtension(name);
+    var suffix = 2;
+    while (await File(path).exists()) {
+      path = p.join(directoryPath, '$base-$suffix$extension');
+      suffix++;
+    }
+    return path;
+  }
+
+  /// 保存到桌面目录或移动端相册；只在单页桌面另存为时保留一页字节。
+  static Future<ExportSaveResult> saveBoards(
+    List<Board> boards, {
+    required String suggestedName,
+  }) async {
+    final jobs = _prepareJobs(boards);
+    final totalPages = jobs.fold<int>(
+      0,
+      (total, job) => total + job.plan.pageCount,
+    );
+    if (totalPages == 0) {
+      return const ExportSaveResult(pageCount: 0, missingCovers: 0);
+    }
+
+    if (isDesktop) {
+      if (totalPages == 1) {
+        final job = jobs.first;
+        final name = pageName(job.board, 0, 1);
+        final location = await getSaveLocation(
+          acceptedTypeGroups: const [_pngGroup],
+          suggestedName: _fileName(name.isEmpty ? suggestedName : name, 'png'),
+        );
+        if (location == null) {
+          return const ExportSaveResult(pageCount: 0, missingCovers: 0);
+        }
+        final path = _ensureExtension(location.path, 'png');
+        final (pageCount, missingCovers) = await _streamJobs(
+          jobs,
+          (board, png, index, count) =>
+              File(path).writeAsBytes(png, flush: true),
+        );
+        return ExportSaveResult(
+          pageCount: pageCount,
+          missingCovers: missingCovers,
+          path: path,
+        );
+      }
+
+      final directory = await getDirectoryPath(confirmButtonText: '选择保存文件夹');
+      if (directory == null) {
+        return const ExportSaveResult(pageCount: 0, missingCovers: 0);
+      }
+      final (pageCount, missingCovers) = await _saveJobsToDirectory(
+        jobs,
+        directory,
+      );
+      return ExportSaveResult(
+        pageCount: pageCount,
+        missingCovers: missingCovers,
+        path: directory,
+      );
+    }
+
+    var access = await Gal.hasAccess();
+    if (!access) access = await Gal.requestAccess();
+    if (!access) throw ExportException('没有相册权限，无法保存图片。');
+
+    try {
+      final (pageCount, missingCovers) = await _streamJobs(
+        jobs,
+        (board, png, index, count) => Gal.putImageBytes(
+          png,
+          name: _baseName(pageName(board, index, count)),
+        ),
+      );
+      return ExportSaveResult(
+        pageCount: pageCount,
+        missingCovers: missingCovers,
+      );
+    } on GalException catch (error) {
+      throw ExportException('保存到相册失败：${error.type.message}');
+    }
+  }
+
+  /// 分享时仅保留临时文件路径；分享面板关闭后递归清理本次文件夹。
+  static Future<ExportSaveResult> shareBoards(
+    List<Board> boards, {
+    required String suggestedName,
+  }) async {
+    final jobs = _prepareJobs(boards);
+    if (jobs.every((job) => job.plan.pageCount == 0)) {
+      return const ExportSaveResult(pageCount: 0, missingCovers: 0);
+    }
+    final temporaryDirectory = await getTemporaryDirectory();
+    final shareDirectory = await Directory(
+      p.join(temporaryDirectory.path, 'rankumi-export-'),
+    ).createTemp();
+    try {
+      final files = <XFile>[];
+      final fileNames = <String>[];
+      final (pageCount, missingCovers) = await _streamJobs(jobs, (
+        board,
+        png,
+        index,
+        count,
+      ) async {
+        final rawName = pageName(board, index, count);
+        final name =
+            '${_baseName(rawName.isEmpty ? suggestedName : rawName)}.png';
+        final path = await _availablePath(shareDirectory.path, name);
+        await File(path).writeAsBytes(png, flush: true);
+        final actualName = p.basename(path);
+        files.add(XFile(path, mimeType: 'image/png'));
+        fileNames.add(actualName);
+      });
+      if (files.isNotEmpty) {
+        await SharePlus.instance.share(
+          ShareParams(
+            files: files,
+            fileNameOverrides: fileNames,
+            text: '来自 $kAppFullName',
+          ),
+        );
+      }
+      return ExportSaveResult(
+        pageCount: pageCount,
+        missingCovers: missingCovers,
+      );
+    } finally {
+      if (await shareDirectory.exists()) {
+        await shareDirectory.delete(recursive: true);
+      }
+    }
   }
 
   static Future<Map<String, ui.Image>> _loadCovers(
     Board board, {
     Set<String>? onlyKeys,
   }) async {
-    final entries = <MapEntry<String, String>>[];
+    final entries = <_CoverSource>[];
     for (final item in board.items) {
       if (onlyKeys != null && !onlyKeys.contains(item.ref.key)) continue;
+      final local = item.ref.localCover;
+      if (local != null && local.isNotEmpty) {
+        entries.add(_CoverSource(item.ref.key, localPath: local));
+        continue;
+      }
       final url = item.ref.coverUrl;
       if (url != null && url.isNotEmpty) {
-        entries.add(MapEntry(item.ref.key, url));
+        entries.add(_CoverSource(item.ref.key, url: url));
       }
     }
     final images = <String, ui.Image>{};
@@ -145,14 +436,18 @@ class ExportService {
         if (index >= entries.length) return;
         final entry = entries[index];
         try {
-          final file = await cache.getSingleFile(
-            entry.value,
-            headers: const {
-              'User-Agent': kUserAgent,
-              'Referer': kBilibiliReferer,
-            },
-          );
-          final bytes = await file.readAsBytes();
+          final bytes = entry.localPath != null
+              ? await LocalPhotoStore.instance.read(entry.localPath!)
+              : await cache
+                    .getSingleFile(
+                      entry.url!,
+                      headers: const {
+                        'User-Agent': kUserAgent,
+                        'Referer': kBilibiliReferer,
+                      },
+                    )
+                    .then((file) => file.readAsBytes());
+          if (bytes == null || bytes.isEmpty) continue;
           final codec = await ui.instantiateImageCodec(
             bytes,
             targetWidth: targetWidth,
@@ -170,101 +465,6 @@ class ExportService {
       for (var i = 0; i < math.min(4, entries.length); i++) worker(),
     ]);
     return images;
-  }
-
-  /// 桌面返回保存路径（取消返回 null）；Android 静默存相册后返回 null。
-  ///
-  /// [names] 用于多模式导出时给每张图单独命名；不传时沿用
-  /// `suggestedName-1.png` 的旧行为。
-  static Future<String?> savePngs(
-    List<Uint8List> pngs,
-    String suggestedName, {
-    List<String>? names,
-  }) async {
-    if (pngs.isEmpty) return null;
-    if (!isDesktop) {
-      await _savePngsToGallery(pngs, suggestedName, names: names);
-      return null;
-    }
-    if (pngs.length == 1) {
-      final name = names?.isNotEmpty == true ? names!.first : suggestedName;
-      final location = await getSaveLocation(
-        acceptedTypeGroups: const [_pngGroup],
-        suggestedName: _fileName(name, 'png'),
-      );
-      if (location == null) return null;
-      final path = _ensureExtension(location.path, 'png');
-      await File(path).writeAsBytes(pngs.first, flush: true);
-      return path;
-    }
-
-    final directory = await getDirectoryPath(confirmButtonText: '选择保存文件夹');
-    if (directory == null) return null;
-    final base = _baseName(suggestedName);
-    for (var i = 0; i < pngs.length; i++) {
-      final name = names?.length == pngs.length
-          ? _baseName(names![i])
-          : '$base-${i + 1}';
-      var path = p.join(directory, '$name.png');
-      var suffix = 2;
-      while (await File(path).exists()) {
-        path = p.join(directory, '$name-$suffix.png');
-        suffix++;
-      }
-      await File(path).writeAsBytes(pngs[i], flush: true);
-    }
-    return directory;
-  }
-
-  static Future<void> _savePngsToGallery(
-    List<Uint8List> pngs,
-    String suggestedName, {
-    List<String>? names,
-  }) async {
-    var access = await Gal.hasAccess();
-    if (!access) access = await Gal.requestAccess();
-    if (!access) {
-      throw ExportException('没有相册权限，无法保存图片。');
-    }
-    final base = _baseName(suggestedName);
-    try {
-      for (var i = 0; i < pngs.length; i++) {
-        final name = names?.length == pngs.length
-            ? _baseName(names![i])
-            : '${base}_${i + 1}';
-        await Gal.putImageBytes(pngs[i], name: name);
-      }
-    } on GalException catch (error) {
-      throw ExportException('保存到相册失败：${error.type.message}');
-    }
-  }
-
-  static Future<void> sharePngs(
-    List<Uint8List> pngs,
-    String suggestedName, {
-    List<String>? names,
-  }) async {
-    if (pngs.isEmpty) return;
-    final directory = await getTemporaryDirectory();
-    final base = _baseName(suggestedName);
-    final files = <XFile>[];
-    final fileNames = <String>[];
-    for (var i = 0; i < pngs.length; i++) {
-      final name = names?.length == pngs.length
-          ? '${_baseName(names![i])}.png'
-          : '${base}_${i + 1}.png';
-      final file = File(p.join(directory.path, name));
-      await file.writeAsBytes(pngs[i], flush: true);
-      files.add(XFile(file.path, mimeType: 'image/png'));
-      fileNames.add(name);
-    }
-    await SharePlus.instance.share(
-      ShareParams(
-        files: files,
-        fileNameOverrides: fileNames,
-        text: '来自 $kAppFullName',
-      ),
-    );
   }
 
   /// 桌面：另存为 JSON；移动端：写临时文件后走分享面板。
@@ -323,4 +523,11 @@ class ExportService {
         ? path
         : '$path.$extension';
   }
+}
+
+class _ExportJob {
+  const _ExportJob(this.board, this.plan);
+
+  final Board board;
+  final ExportPlan plan;
 }

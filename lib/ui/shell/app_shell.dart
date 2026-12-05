@@ -74,29 +74,28 @@ class _AppShellState extends State<AppShell> {
         final wide = isExpandedWidth(width);
         // 700–919 用图标侧栏，既保留桌面侧栏，又不把底部 Dock 拉满平板的宽度。
         final rail = !wide && width >= kCompactBreakpoint;
-        final content = _contentScaffold(
-          context,
-          showDock: !wide && !rail,
-        );
+        final content = _contentScaffold(context, showDock: !wide && !rail);
         if (!wide && !rail) return content;
-        return Row(
-          children: [
-            NavigationSidebar(
-              destinations: const [
-                SidebarDestination(glyph: AppGlyphs.home, label: '我的谱'),
-                SidebarDestination(glyph: AppGlyphs.explore, label: '发现'),
-                SidebarDestination(glyph: AppGlyphs.settings, label: '我的'),
-              ],
-              selectedIndex: _index,
-              expanded: wide ? _sidebarExpanded : false,
-              onSelected: _select,
-              onToggle: wide
-                  ? () =>
-                        setState(() => _sidebarExpanded = !_sidebarExpanded)
-                  : null,
-            ),
-            Expanded(child: content),
-          ],
+        return ColoredBox(
+          color: context.colorScheme.surface,
+          child: Row(
+            children: [
+              NavigationSidebar(
+                destinations: const [
+                  SidebarDestination(glyph: AppGlyphs.home, label: '番谱'),
+                  SidebarDestination(glyph: AppGlyphs.explore, label: '片库'),
+                  SidebarDestination(glyph: AppGlyphs.settings, label: '我的'),
+                ],
+                selectedIndex: _index,
+                expanded: wide ? _sidebarExpanded : false,
+                onSelected: _select,
+                onToggle: wide
+                    ? () => setState(() => _sidebarExpanded = !_sidebarExpanded)
+                    : null,
+              ),
+              Expanded(child: content),
+            ],
+          ),
         );
       },
     );
@@ -107,8 +106,7 @@ class _AppShellState extends State<AppShell> {
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyK, control: true):
             _openSearch,
-        const SingleActivator(LogicalKeyboardKey.keyK, meta: true):
-            _openSearch,
+        const SingleActivator(LogicalKeyboardKey.keyK, meta: true): _openSearch,
       },
       child: Focus(
         autofocus: true,
@@ -120,7 +118,7 @@ class _AppShellState extends State<AppShell> {
           body: IndexedStack(
             index: _index,
             children: [
-              HomeTab(onOpenSettings: _openSettings),
+              const HomeTab(),
               if (_visited.contains(1))
                 ExploreTab(onOpenSettings: _openSettings)
               else
@@ -136,11 +134,11 @@ class _AppShellState extends State<AppShell> {
                   destinations: const [
                     NavigationDockDestination(
                       glyph: AppGlyphs.home,
-                      label: '我的谱',
+                      label: '番谱',
                     ),
                     NavigationDockDestination(
                       glyph: AppGlyphs.explore,
-                      label: '发现',
+                      label: '片库',
                     ),
                     NavigationDockDestination(
                       glyph: AppGlyphs.settings,
@@ -167,7 +165,7 @@ class _AppShellState extends State<AppShell> {
       case 0:
         return AppBar(title: const _BrandTitle(), actions: [search]);
       case 1:
-        return AppBar(title: const Text('发现'), actions: [search]);
+        return AppBar(title: const Text('片库'), actions: [search]);
       default:
         return AppBar(title: const Text('我的'), actions: [search]);
     }

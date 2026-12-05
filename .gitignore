@@ -49,3 +49,8 @@ app.*.map.json
 
 # icon build intermediates
 design/icon/out/ico/
+
+# Android release signing material (never commit private keys)
+/android/key.properties
+/android/*.jks
+/android/*.keystore

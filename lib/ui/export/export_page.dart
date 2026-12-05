@@ -59,16 +59,16 @@ class _ExportPageState extends State<ExportPage> {
     board.mode = mode;
     if (_topN > 0 && board.items.length > _topN) {
       if (mode == BoardMode.score) {
-        board.items.sort(
-          (a, b) => b.effectiveRate.compareTo(a.effectiveRate),
-        );
+        board.items.sort((a, b) => b.effectiveRate.compareTo(a.effectiveRate));
       } else if (mode == BoardMode.tier) {
         final order = {
           for (var i = 0; i < board.tiers.length; i++) board.tiers[i].id: i,
         };
-        board.items.sort((a, b) =>
-          (order[a.tierId] ?? board.tiers.length)
-            .compareTo(order[b.tierId] ?? board.tiers.length));
+        board.items.sort(
+          (a, b) => (order[a.tierId] ?? board.tiers.length).compareTo(
+            order[b.tierId] ?? board.tiers.length,
+          ),
+        );
       }
       board.items.removeRange(_topN, board.items.length);
     }
@@ -122,12 +122,14 @@ class _ExportPageState extends State<ExportPage> {
       return;
     }
     _previewInFlight = true;
+    final boards = _boardsToExport();
+    final estimatedPageCount = ExportService.previewPageCount(boards.first);
     setState(() {
       _previewLoading = true;
       _previewError = null;
+      _pageCount = estimatedPageCount;
     });
     try {
-      final boards = _boardsToExport();
       final result = await ExportService.renderPreview(boards.first);
       if (!mounted || generation != _generation) return;
       setState(() {
@@ -152,43 +154,24 @@ class _ExportPageState extends State<ExportPage> {
     }
   }
 
-  Future<(List<Uint8List>, List<String>, int)> _renderSelection() async {
-    final pngs = <Uint8List>[];
-    final names = <String>[];
-    var missingCovers = 0;
-    for (final board in _boardsToExport()) {
-      final pages = await ExportService.renderPngs(
-        board,
-        onMissingCovers: (count) => missingCovers += count,
-      );
-      for (var i = 0; i < pages.length; i++) {
-        pngs.add(pages[i]);
-        names.add(
-          pages.length == 1
-              ? '${board.title}-${board.mode.label}'
-              : '${board.title}-${board.mode.label}-${i + 1}',
-        );
-      }
-    }
-    return (pngs, names, missingCovers);
-  }
-
   Future<void> _savePng() async {
     if (_exporting) return;
     setState(() => _exporting = true);
     try {
-      final (pngs, names, missing) = await _renderSelection();
-      final path = await ExportService.savePngs(
-        pngs,
-        widget.controller.board.title,
-        names: names,
+      final result = await ExportService.saveBoards(
+        _boardsToExport(),
+        suggestedName: widget.controller.board.title,
       );
       if (!mounted) return;
       if (isDesktop) {
-        if (path == null) return;
-        _flash('已保存到 $path${missing > 0 ? '（$missing 张封面未加载）' : ''}');
+        if (result.path == null) return;
+        _flash(
+          '已保存到 ${result.path}${result.missingCovers > 0 ? '（${result.missingCovers} 张封面未加载）' : ''}',
+        );
       } else {
-        _flash('已保存 ${pngs.length} 张图片到相册${missing > 0 ? '（$missing 张封面未加载）' : ''}');
+        _flash(
+          '已保存 ${result.pageCount} 张图片到相册${result.missingCovers > 0 ? '（${result.missingCovers} 张封面未加载）' : ''}',
+        );
       }
     } catch (error) {
       _flash(error is ExportException ? error.message : '导出失败：$error');
@@ -201,13 +184,15 @@ class _ExportPageState extends State<ExportPage> {
     if (_exporting) return;
     setState(() => _exporting = true);
     try {
-      final (pngs, names, missing) = await _renderSelection();
-      await ExportService.sharePngs(
-        pngs,
-        widget.controller.board.title,
-        names: names,
+      final result = await ExportService.shareBoards(
+        _boardsToExport(),
+        suggestedName: widget.controller.board.title,
       );
-      if (missing > 0) _flash('$missing 张封面未加载');
+      if (result.pageCount > 0 && mounted) {
+        _flash(
+          '已分享 ${result.pageCount} 张图片${result.missingCovers > 0 ? '（${result.missingCovers} 张封面未加载）' : ''}',
+        );
+      }
     } catch (error) {
       _flash(error is ExportException ? error.message : '分享失败：$error');
     } finally {
@@ -262,13 +247,25 @@ class _ExportPageState extends State<ExportPage> {
   Widget build(BuildContext context) {
     final board = widget.controller.board;
     final scheme = context.colorScheme;
+    final compact = !isExpandedWidth(MediaQuery.sizeOf(context).width);
     return PrismScaffold(
       bar: PreferredSize(
         preferredSize: const Size.fromHeight(pageToolbarHeight),
         child: AppBar(
-          leading: IconButton(
-            icon: const GlyphIcon(Glyphs.chevronBack),
-            onPressed: () => Navigator.of(context).pop(),
+          leading: Tooltip(
+            message: '返回',
+            child: Semantics(
+              label: '返回',
+              button: true,
+              child: SizedBox.square(
+                dimension: 48,
+                child: IconButton(
+                  tooltip: '返回',
+                  icon: const GlyphIcon(Glyphs.chevronBack),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ),
+            ),
           ),
           title: const Text('导出'),
           actions: [
@@ -286,10 +283,12 @@ class _ExportPageState extends State<ExportPage> {
           ],
         ),
       ),
+      footInset: compact ? 68 : 0,
+      foot: compact ? _mobileExportBar(context) : null,
       body: LayoutBuilder(
         builder: (context, constraints) {
           final wide = isExpandedWidth(constraints.maxWidth);
-          final options = _optionsPanel(context);
+          final options = _optionsPanel(context, wide: wide);
           final preview = _previewPanel(context);
           if (!wide) {
             return ListView(
@@ -309,23 +308,32 @@ class _ExportPageState extends State<ExportPage> {
               ],
             );
           }
-          return Padding(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              context.contentTopPadding + 8,
-              16,
-              context.bottomInset + 20,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  width: 344,
-                  child: SingleChildScrollView(child: options),
+          final width = constraints.maxWidth < 1240
+              ? constraints.maxWidth
+              : 1240.0;
+          return Center(
+            child: SizedBox(
+              width: width,
+              height: constraints.maxHeight,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  context.contentTopPadding + 8,
+                  16,
+                  context.bottomInset + 20,
                 ),
-                const SizedBox(width: 14),
-                Expanded(child: preview),
-              ],
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      width: 344,
+                      child: SingleChildScrollView(child: options),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(child: preview),
+                  ],
+                ),
+              ),
             ),
           );
         },
@@ -335,7 +343,7 @@ class _ExportPageState extends State<ExportPage> {
 
   // ------------------------------------------------------------ 选项
 
-  Widget _optionsPanel(BuildContext context) {
+  Widget _optionsPanel(BuildContext context, {required bool wide}) {
     final style = _style;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -417,8 +425,7 @@ class _ExportPageState extends State<ExportPage> {
                 min: 1.2,
                 max: 1.6,
                 display: style.coverRatio.toStringAsFixed(2),
-                onChanged: (value) =>
-                    _updateStyle((s) => s.coverRatio = value),
+                onChanged: (value) => _updateStyle((s) => s.coverRatio = value),
               ),
               _switchRow(
                 '显示标题',
@@ -517,41 +524,36 @@ class _ExportPageState extends State<ExportPage> {
         const SizedBox(height: 12),
         _panel(
           context,
-          title: '导出',
+          title: wide ? '导出与分享' : 'JSON 数据',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              FilledButton.icon(
-                onPressed: _exporting ? null : _savePng,
-                icon: const GlyphIcon(AppGlyphs.importArrow, size: 17),
-                label: Text(_exporting ? '处理中…' : '保存 PNG 长图'),
-              ),
-              if (!isDesktop) ...[
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _exporting ? null : _sharePng,
+              if (wide) ...[
+                FilledButton.icon(
+                  onPressed: _exporting ? null : _savePng,
                   icon: const GlyphIcon(AppGlyphs.exportArrow, size: 17),
-                  label: const Text('分享图片'),
+                  label: Text(_exporting ? '处理中…' : '保存 PNG 长图'),
                 ),
+                if (!isDesktop) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _exporting ? null : _sharePng,
+                    icon: const GlyphIcon(AppGlyphs.exportArrow, size: 17),
+                    label: const Text('分享图片'),
+                  ),
+                ],
+                const SizedBox(height: 8),
               ],
-              const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: _exporting ? null : _exportJson,
                 icon: const GlyphIcon(AppGlyphs.exportArrow, size: 17),
                 label: const Text('导出 JSON'),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 6),
               TextButton.icon(
                 onPressed: _exporting ? null : _importJson,
                 icon: const GlyphIcon(AppGlyphs.importArrow, size: 17),
                 label: const Text('导入榜单'),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '较长的图片会自动分页；JSON 保存榜单数据。',
-                style: AppTextStyle.caption2
-                    .of(context)
-                    .copyWith(color: context.colorScheme.onSurfaceVariant),
               ),
               if (_notice != null) ...[
                 const SizedBox(height: 10),
@@ -573,6 +575,35 @@ class _ExportPageState extends State<ExportPage> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _mobileExportBar(BuildContext context) {
+    final scheme = context.colorScheme;
+    return Surface(
+      color: SurfaceLevel.floatingOf(scheme).colorOf(scheme),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(14, 8, 14, 8 + context.bottomInset),
+        child: Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: _exporting ? null : _savePng,
+                icon: const GlyphIcon(AppGlyphs.exportArrow, size: 17),
+                label: Text(_exporting ? '正在生成…' : '保存 PNG'),
+              ),
+            ),
+            if (!isDesktop) ...[
+              const SizedBox(width: 6),
+              IconButton(
+                tooltip: '分享 PNG',
+                icon: const GlyphIcon(AppGlyphs.exportArrow, size: 19),
+                onPressed: _exporting ? null : _sharePng,
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -649,6 +680,10 @@ class _ExportPageState extends State<ExportPage> {
 
   Widget _previewPanel(BuildContext context) {
     final scheme = context.colorScheme;
+    final previewMode = BoardMode.values.firstWhere(
+      _modes.contains,
+      orElse: () => widget.controller.board.mode,
+    );
     return Surface(
       color: SurfaceLevel.card.colorOf(scheme),
       shape: AppShape.lg,
@@ -664,21 +699,22 @@ class _ExportPageState extends State<ExportPage> {
                   style: AppTextStyle.subheadline.of(context, emphasized: true),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  _modes.map((mode) => mode.label).join(' / '),
-                  style: AppTextStyle.caption1
-                      .of(context)
-                      .copyWith(color: scheme.onSurfaceVariant),
-                ),
-                if (_pageCount > 1) ...[
-                  const SizedBox(width: 8),
-                  Text(
-                    '共 $_pageCount 页',
+                Flexible(
+                  child: Text(
+                    '预览：${previewMode.label}',
+                    overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.caption1
                         .of(context)
                         .copyWith(color: scheme.onSurfaceVariant),
                   ),
-                ],
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  _previewLoading ? '预计 $_pageCount 页' : '共 $_pageCount 页',
+                  style: AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: scheme.onSurfaceVariant),
+                ),
                 const Spacer(),
                 IconButton(
                   tooltip: '重新生成预览',
@@ -716,26 +752,7 @@ class _ExportPageState extends State<ExportPage> {
       );
     }
     final preview = _preview;
-    if (preview == null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(width: 220, child: const LinearProgressIndicator()),
-              const SizedBox(height: 12),
-              Text(
-                '正在生成预览…',
-                style: AppTextStyle.footnote
-                    .of(context)
-                    .copyWith(color: context.colorScheme.onSurfaceVariant),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
+    if (preview == null) return _previewSkeleton(context);
     return SingleChildScrollView(
       padding: const EdgeInsets.all(14),
       child: ClipRRect(
@@ -747,8 +764,125 @@ class _ExportPageState extends State<ExportPage> {
           alignment: Alignment.topCenter,
           cacheWidth: 900,
           gaplessPlayback: true,
+          frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+            if (wasSynchronouslyLoaded || frame != null) return child;
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(width: 180, child: LinearProgressIndicator()),
+                  const SizedBox(height: 10),
+                  Text(
+                    '正在解码预览…',
+                    style: AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: context.colorScheme.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            );
+          },
+          errorBuilder: (context, error, stackTrace) => Center(
+            child: Text(
+              '预览无法显示，请重新生成。',
+              style: AppTextStyle.footnote
+                  .of(context)
+                  .copyWith(color: context.colorScheme.error),
+            ),
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _previewSkeleton(BuildContext context) {
+    final scheme = context.colorScheme;
+    final mode = BoardMode.values.firstWhere(
+      _modes.contains,
+      orElse: () => widget.controller.board.mode,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth > 520 ? 520.0 : constraints.maxWidth;
+        final columns = _style.columns.clamp(2, 4);
+        final cardWidth = (width - 32 - (columns - 1) * 10) / columns;
+        Widget block(double width, double height, Color color) => Container(
+          width: width,
+          height: height,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(6),
+          ),
+        );
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(14),
+          child: Center(
+            child: Container(
+              width: width,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: scheme.surface,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(width: 180, child: LinearProgressIndicator()),
+                  const SizedBox(height: 12),
+                  Text(
+                    '正在生成${mode.label}模式预览 · 预计 $_pageCount 页',
+                    style: AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 18),
+                  block(width * 0.46, 18, scheme.surfaceContainerHighest),
+                  const SizedBox(height: 8),
+                  block(width * 0.72, 10, scheme.surfaceContainerHigh),
+                  const SizedBox(height: 18),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 14,
+                    children: [
+                      for (var index = 0; index < columns * 2; index++)
+                        SizedBox(
+                          width: cardWidth,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              AspectRatio(
+                                aspectRatio: 0.76,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: scheme.surfaceContainerHigh,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 7),
+                              block(
+                                cardWidth * 0.88,
+                                8,
+                                scheme.surfaceContainerHighest,
+                              ),
+                              const SizedBox(height: 5),
+                              block(
+                                cardWidth * 0.60,
+                                7,
+                                scheme.surfaceContainerHigh,
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

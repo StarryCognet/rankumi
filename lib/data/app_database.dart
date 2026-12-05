@@ -80,6 +80,42 @@ class AppDatabase {
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
+  /// 导入新谱时拒绝覆盖同 ID 的活动谱。
+  Future<void> insertBoard(Map<String, dynamic> json) async {
+    await db.insert('boards', {
+      'id': json['id'],
+      'title': json['title'],
+      'mode': json['mode'],
+      'data': jsonEncode(json),
+      'updated_at': json['updatedAt'] ?? DateTime.now().millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.abort);
+  }
+
+  /// 备份的榜单与非敏感设置同事务落库，任何一项失败都整体回滚。
+  Future<void> importBackupData({
+    required List<Map<String, dynamic>> boards,
+    required Map<String, String> settings,
+  }) async {
+    await db.transaction((txn) async {
+      for (final entry in settings.entries) {
+        await txn.insert('settings', {
+          'key': entry.key,
+          'value': entry.value,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      for (final json in boards) {
+        await txn.insert('boards', {
+          'id': json['id'],
+          'title': json['title'],
+          'mode': json['mode'],
+          'data': jsonEncode(json),
+          'updated_at':
+              json['updatedAt'] ?? DateTime.now().millisecondsSinceEpoch,
+        }, conflictAlgorithm: ConflictAlgorithm.abort);
+      }
+    });
+  }
+
   Future<List<Map<String, dynamic>>> loadBoards() async {
     final rows = await db.query('boards', orderBy: 'updated_at DESC');
     final valid = <Map<String, dynamic>>[];
@@ -112,16 +148,20 @@ class AppDatabase {
     });
   }
 
-  Future<void> restoreBoardFromTrash(Map<String, dynamic> json) async {
+  Future<void> restoreBoardFromTrash(
+    Map<String, dynamic> json, {
+    required String trashId,
+  }) async {
     await db.transaction((txn) async {
       await txn.insert('boards', {
         'id': json['id'],
         'title': json['title'],
         'mode': json['mode'],
         'data': jsonEncode(json),
-        'updated_at': json['updatedAt'] ?? DateTime.now().millisecondsSinceEpoch,
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
-      await txn.delete('trash', where: 'id = ?', whereArgs: [json['id']]);
+        'updated_at':
+            json['updatedAt'] ?? DateTime.now().millisecondsSinceEpoch,
+      }, conflictAlgorithm: ConflictAlgorithm.abort);
+      await txn.delete('trash', where: 'id = ?', whereArgs: [trashId]);
     });
   }
 
@@ -133,7 +173,8 @@ class AppDatabase {
           'title': json['title'],
           'mode': json['mode'],
           'data': jsonEncode(json),
-          'updated_at': json['updatedAt'] ?? DateTime.now().millisecondsSinceEpoch,
+          'updated_at':
+              json['updatedAt'] ?? DateTime.now().millisecondsSinceEpoch,
         }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
     });

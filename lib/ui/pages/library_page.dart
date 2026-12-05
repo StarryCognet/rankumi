@@ -64,6 +64,7 @@ class _LibraryPageState extends State<LibraryPage> {
   List<AnimeRef> _collectionItems = [];
   bool _collectionLoading = false;
   bool _collectionLoaded = false;
+  final _collectionRequestEpoch = RequestEpoch();
   String? _collectionError;
   String? _collectionProgress;
 
@@ -93,7 +94,7 @@ class _LibraryPageState extends State<LibraryPage> {
   List<AnimeRef> _searchItems = [];
   bool _searchLoading = false;
   bool _searchDone = false;
-  int _searchGeneration = 0;
+  final _searchRequestEpoch = RequestEpoch();
   int _followGeneration = 0;
   String? _searchError;
   BangumiSearchOptions _searchOptions = const BangumiSearchOptions();
@@ -116,7 +117,8 @@ class _LibraryPageState extends State<LibraryPage> {
     if (widget.openBiliFollows) _biliMode = 1;
     final app = context.read<AppState>();
     _username.text = app.webSession.username ?? app.username ?? '';
-    if (_tab == 0 && (app.webSession.isLoggedIn || _username.text.trim().isNotEmpty)) {
+    if (_tab == 0 &&
+        (app.webSession.isLoggedIn || _username.text.trim().isNotEmpty)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _loadCollections();
       });
@@ -141,12 +143,29 @@ class _LibraryPageState extends State<LibraryPage> {
 
   // ------------------------------------------------------------ 数据加载
 
+  void _invalidateCollectionRequest() {
+    _collectionRequestEpoch.invalidate();
+    if (_collectionLoading) {
+      setState(() {
+        _collectionLoading = false;
+        _collectionProgress = null;
+      });
+    }
+  }
+
   Future<void> _loadCollections({bool force = false}) async {
+    if (_collectionLoading && !force) return;
+    final generation = _collectionRequestEpoch.next();
     final app = context.read<AppState>();
     final loggedIn = app.webSession.isLoggedIn;
     final username = _username.text.trim();
+    final statusIndex = _statusIndex;
     if (!loggedIn && username.isEmpty) {
-      setState(() => _collectionError = '先填一个 Bangumi 用户名，或先登录。');
+      setState(() {
+        _collectionError = '先填一个 Bangumi 用户名，或先登录。';
+        _collectionLoading = false;
+        _collectionProgress = null;
+      });
       return;
     }
     final keepItems = force && _collectionItems.isNotEmpty;
@@ -159,14 +178,20 @@ class _LibraryPageState extends State<LibraryPage> {
         _collectionItems = [];
       }
     });
+    bool isCurrent() =>
+        mounted &&
+        _collectionRequestEpoch.isCurrent(generation) &&
+        statusIndex == _statusIndex &&
+        username == _username.text.trim() &&
+        loggedIn == app.webSession.isLoggedIn;
     try {
       final List<AnimeRef> items;
       if (loggedIn) {
         items = await app.webSession.fetchCollections(
-          status: _webStatuses[_statusIndex],
+          status: _webStatuses[statusIndex],
           force: force,
           onProgress: (loaded, current) {
-            if (!mounted) return;
+            if (!isCurrent()) return;
             final label = current == null
                 ? ''
                 : '（${BangumiWebStatus.labels[current] ?? ''}）';
@@ -176,9 +201,9 @@ class _LibraryPageState extends State<LibraryPage> {
       } else {
         items = await app.bangumi.getAllCollections(
           username,
-          type: _statusIndex == 0 ? null : _statusIndex,
+          type: statusIndex == 0 ? null : statusIndex,
           onProgress: (loaded, total) {
-            if (!mounted) return;
+            if (!isCurrent()) return;
             setState(() {
               _collectionProgress = total > 0 ? '$loaded / $total' : '$loaded';
             });
@@ -187,23 +212,23 @@ class _LibraryPageState extends State<LibraryPage> {
         // 这只是「查询谁是公开收藏」，不能当成自己的用户名写进设置；
         // 否则浏览一次别人的收藏，首页和新建谱标题都会跟着变。
       }
-      if (!mounted) return;
+      if (!isCurrent()) return;
       setState(() {
         _collectionItems = items;
         _collectionLoaded = true;
       });
     } on AuthException catch (error) {
-      if (mounted) setState(() => _collectionError = error.message);
+      if (isCurrent()) setState(() => _collectionError = error.message);
     } on ApiException catch (error) {
-      if (!mounted) return;
+      if (!isCurrent()) return;
       final hint = error.statusCode == 401
           ? '\n私密收藏需要登录：点右上角「账号设置」用邮箱密码登录。'
           : '';
       setState(() => _collectionError = '${error.message}$hint');
     } catch (error) {
-      if (mounted) setState(() => _collectionError = '加载收藏失败：$error');
+      if (isCurrent()) setState(() => _collectionError = '加载收藏失败：$error');
     } finally {
-      if (mounted) {
+      if (mounted && _collectionRequestEpoch.isCurrent(generation)) {
         setState(() {
           _collectionLoading = false;
           _collectionProgress = null;
@@ -343,11 +368,17 @@ class _LibraryPageState extends State<LibraryPage> {
         _followLoaded = true;
       });
     } on AuthException catch (error) {
-      if (mounted) setState(() => _followError = error.message);
+      if (mounted && generation == _followGeneration) {
+        setState(() => _followError = error.message);
+      }
     } on ApiException catch (error) {
-      if (mounted) setState(() => _followError = error.message);
+      if (mounted && generation == _followGeneration) {
+        setState(() => _followError = error.message);
+      }
     } catch (error) {
-      if (mounted) setState(() => _followError = '加载 B 站追番失败：$error');
+      if (mounted && generation == _followGeneration) {
+        setState(() => _followError = '加载 B 站追番失败：$error');
+      }
     } finally {
       if (mounted && generation == _followGeneration) {
         setState(() {
@@ -394,8 +425,18 @@ class _LibraryPageState extends State<LibraryPage> {
     await _loadFollows(force: true);
   }
 
+  void _onBangumiSearchChanged(String _) {
+    _searchRequestEpoch.invalidate();
+    setState(() {
+      _searchLoading = false;
+      _searchDone = false;
+      _searchError = null;
+      _searchItems = [];
+    });
+  }
+
   Future<void> _searchBangumi() async {
-    final generation = ++_searchGeneration;
+    final generation = _searchRequestEpoch.next();
     final keyword = _search.text.trim();
     if (keyword.isEmpty) return;
     final app = context.read<AppState>();
@@ -411,19 +452,19 @@ class _LibraryPageState extends State<LibraryPage> {
         limit: 40,
         options: _searchOptions,
       );
-      if (mounted && generation == _searchGeneration) {
+      if (mounted && _searchRequestEpoch.isCurrent(generation)) {
         setState(() => _searchItems = items);
       }
     } on ApiException catch (error) {
-      if (mounted && generation == _searchGeneration) {
+      if (mounted && _searchRequestEpoch.isCurrent(generation)) {
         setState(() => _searchError = error.message);
       }
     } catch (error) {
-      if (mounted && generation == _searchGeneration) {
+      if (mounted && _searchRequestEpoch.isCurrent(generation)) {
         setState(() => _searchError = '搜索失败：$error');
       }
     } finally {
-      if (mounted && generation == _searchGeneration) {
+      if (mounted && _searchRequestEpoch.isCurrent(generation)) {
         setState(() => _searchLoading = false);
       }
     }
@@ -521,7 +562,7 @@ class _LibraryPageState extends State<LibraryPage> {
     setState(() => _statusIndex = index);
     final app = context.read<AppState>();
     if (app.webSession.isLoggedIn || _username.text.trim().isNotEmpty) {
-      _loadCollections();
+      _loadCollections(force: true);
     }
   }
 
@@ -557,24 +598,23 @@ class _LibraryPageState extends State<LibraryPage> {
               color: SurfaceLevel.floatingOf(scheme).colorOf(scheme),
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
-                  20,
-                  10,
-                  20,
-                  10 + context.bottomInset,
+                  16,
+                  8,
+                  16,
+                  8 + context.bottomInset,
                 ),
                 child: Row(
                   children: [
                     Text(
-                      '已选 ${_selected.length} 部',
+                      '${_selected.length} 部',
                       style: AppTextStyle.subheadline.of(
                         context,
                         emphasized: true,
                       ),
                     ),
-                    const SizedBox(width: 8),
                     TextButton(
                       onPressed: () => setState(_selected.clear),
-                      child: const Text('清空'),
+                      child: const Text('取消'),
                     ),
                     const Spacer(),
                     FilledButton.icon(
@@ -587,28 +627,33 @@ class _LibraryPageState extends State<LibraryPage> {
                 ),
               ),
             ),
-      body: Column(
-        children: [
-          SizedBox(height: context.contentTopPadding),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: SegmentedControl<int>(
-              segments: const [(0, 'Bangumi 收藏'), (1, 'B 站番剧'), (2, '搜索')],
-              value: _tab,
-              onChanged: (value) {
-                setState(() => _tab = value);
-                if (value == 1) _prepareBili();
-              },
-            ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1120),
+          child: Column(
+            children: [
+              SizedBox(height: context.contentTopPadding),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: SegmentedControl<int>(
+                  segments: const [(0, 'Bangumi 收藏'), (1, 'B 站番剧'), (2, '搜索')],
+                  value: _tab,
+                  onChanged: (value) {
+                    setState(() => _tab = value);
+                    if (value == 1) _prepareBili();
+                  },
+                ),
+              ),
+              Expanded(
+                child: switch (_tab) {
+                  0 => _collectionsTab(app),
+                  1 => _biliTab(app),
+                  _ => _searchTab(),
+                },
+              ),
+            ],
           ),
-          Expanded(
-            child: switch (_tab) {
-              0 => _collectionsTab(app),
-              1 => _biliTab(app),
-              _ => _searchTab(),
-            },
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -651,7 +696,8 @@ class _LibraryPageState extends State<LibraryPage> {
                         decoration: const InputDecoration(
                           hintText: 'Bangumi 用户名，例如 sai',
                         ),
-                        onSubmitted: (_) => _loadCollections(),
+                        onChanged: (_) => _invalidateCollectionRequest(),
+                        onSubmitted: (_) => _loadCollections(force: true),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -1314,7 +1360,7 @@ class _LibraryPageState extends State<LibraryPage> {
                     child: SearchField(
                       controller: _search,
                       hintText: '输入番名，例如 星际牛仔',
-                      onChanged: (_) => setState(() {}),
+                      onChanged: _onBangumiSearchChanged,
                       onSubmitted: _searchBangumi,
                     ),
                   ),

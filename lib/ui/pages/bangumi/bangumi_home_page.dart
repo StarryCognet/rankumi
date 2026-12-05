@@ -49,10 +49,12 @@ class _BangumiHomePageState extends State<BangumiHomePage> {
   int _pageTotal = 1;
   bool _loading = false;
   bool _loadingMore = false;
+  final _collectionRequestEpoch = RequestEpoch();
   String? _error;
 
   BangumiProfile? _profile;
   bool _profileLoading = false;
+  final _profileRequestEpoch = RequestEpoch();
   String? _profileError;
 
   List<BangumiTimelineItem> _timeline = [];
@@ -60,6 +62,7 @@ class _BangumiHomePageState extends State<BangumiHomePage> {
   bool _timelineLoading = false;
   bool _timelineLoadingMore = false;
   bool _timelineHasMore = true;
+  final _timelineRequestEpoch = RequestEpoch();
   String? _timelineError;
 
   @override
@@ -80,47 +83,61 @@ class _BangumiHomePageState extends State<BangumiHomePage> {
   // ------------------------------------------------------------ 数据
 
   Future<void> _loadProfile({bool force = false}) async {
-    if (_user.isEmpty) return;
+    final user = _user;
+    if (user.isEmpty) return;
+    final generation = _profileRequestEpoch.next();
     setState(() {
       _profileLoading = true;
       _profileError = null;
     });
+    bool isCurrent() =>
+        mounted && _profileRequestEpoch.isCurrent(generation) && user == _user;
     try {
       final profile = await _app.webSession.fetchProfile(force: force);
-      if (!mounted) return;
-      setState(() => _profile = profile);
+      if (isCurrent()) setState(() => _profile = profile);
     } on AuthException catch (error) {
-      if (mounted) setState(() => _profileError = error.message);
+      if (isCurrent()) setState(() => _profileError = error.message);
     } on ApiException catch (error) {
-      if (mounted) setState(() => _profileError = error.message);
+      if (isCurrent()) setState(() => _profileError = error.message);
     } catch (error) {
-      if (mounted) setState(() => _profileError = '读取主页失败：$error');
+      if (isCurrent()) setState(() => _profileError = '读取主页失败：$error');
     } finally {
-      if (mounted) setState(() => _profileLoading = false);
+      if (isCurrent()) setState(() => _profileLoading = false);
     }
   }
 
   Future<void> _loadCollections({bool refresh = false}) async {
-    if (_user.isEmpty) return;
-    if (_loading || _loadingMore) return;
+    final user = _user;
+    if (user.isEmpty) return;
+    if ((_loading || _loadingMore) && !refresh) return;
+    final generation = _collectionRequestEpoch.next();
+    final subjectType = _subjectType;
+    final status = _status;
     final page = refresh ? 1 : _page + 1;
     if (!refresh && page > _pageTotal) return;
     setState(() {
       if (refresh) {
         _loading = true;
+        _loadingMore = false;
         _error = null;
       } else {
         _loadingMore = true;
       }
     });
+    bool isCurrent() =>
+        mounted &&
+        _collectionRequestEpoch.isCurrent(generation) &&
+        user == _user &&
+        subjectType == _subjectType &&
+        status == _status;
     try {
       final result = await _app.webSession.fetchCollectionPage(
-        subjectType: _subjectType,
-        status: _status,
+        subjectType: subjectType,
+        status: status,
         page: page,
         force: refresh,
       );
-      if (!mounted) return;
+      if (!isCurrent()) return;
       setState(() {
         if (refresh) {
           _items = List.of(result.items);
@@ -140,14 +157,13 @@ class _BangumiHomePageState extends State<BangumiHomePage> {
         _pageTotal = result.pageTotal;
       });
     } on AuthException catch (error) {
-      if (!mounted) return;
-      setState(() => _error = error.message);
+      if (isCurrent()) setState(() => _error = error.message);
     } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (isCurrent()) setState(() => _error = error.message);
     } catch (error) {
-      if (mounted) setState(() => _error = '加载收藏失败：$error');
+      if (isCurrent()) setState(() => _error = '加载收藏失败：$error');
     } finally {
-      if (mounted) {
+      if (mounted && _collectionRequestEpoch.isCurrent(generation)) {
         setState(() {
           _loading = false;
           _loadingMore = false;
@@ -157,24 +173,29 @@ class _BangumiHomePageState extends State<BangumiHomePage> {
   }
 
   Future<void> _loadTimeline({bool refresh = false}) async {
-    if (_user.isEmpty) return;
-    if (_timelineLoading || _timelineLoadingMore) return;
+    final user = _user;
+    if (user.isEmpty) return;
+    if ((_timelineLoading || _timelineLoadingMore) && !refresh) return;
+    final generation = _timelineRequestEpoch.next();
     final page = refresh ? 1 : _timelinePage + 1;
     if (!refresh && !_timelineHasMore) return;
     setState(() {
       if (refresh) {
         _timelineLoading = true;
+        _timelineLoadingMore = false;
         _timelineError = null;
       } else {
         _timelineLoadingMore = true;
       }
     });
+    bool isCurrent() =>
+        mounted && _timelineRequestEpoch.isCurrent(generation) && user == _user;
     try {
       final result = await _app.webSession.fetchTimeline(
         page: page,
         force: refresh,
       );
-      if (!mounted) return;
+      if (!isCurrent()) return;
       setState(() {
         if (refresh) {
           _timeline = List.of(result.items);
@@ -190,11 +211,11 @@ class _BangumiHomePageState extends State<BangumiHomePage> {
         _timelineHasMore = result.hasMore;
       });
     } on ApiException catch (error) {
-      if (mounted) setState(() => _timelineError = error.message);
+      if (isCurrent()) setState(() => _timelineError = error.message);
     } catch (error) {
-      if (mounted) setState(() => _timelineError = '加载时间线失败：$error');
+      if (isCurrent()) setState(() => _timelineError = '加载时间线失败：$error');
     } finally {
-      if (mounted) {
+      if (mounted && _timelineRequestEpoch.isCurrent(generation)) {
         setState(() {
           _timelineLoading = false;
           _timelineLoadingMore = false;
@@ -265,8 +286,16 @@ class _BangumiHomePageState extends State<BangumiHomePage> {
       setState(() {});
       return;
     }
+    _profileRequestEpoch.invalidate();
+    _collectionRequestEpoch.invalidate();
+    _timelineRequestEpoch.invalidate();
     setState(() {
       _user = now;
+      _profileLoading = false;
+      _loading = false;
+      _loadingMore = false;
+      _timelineLoading = false;
+      _timelineLoadingMore = false;
       _profile = null;
       _items = [];
       _timeline = [];
